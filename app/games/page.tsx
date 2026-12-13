@@ -4,8 +4,10 @@ import React, { useState } from 'react';
 import MosquitoGame from './MosquitoGame';
 import CatcherGame from './CatcherGame';
 import SamosaStationGame from './SamosaStationGame';
+import BalloonFlyerGame from './BalloonFlyerGame';
+// import PosterSmasher from './PosterSmasher';
 
-type ActiveGame = 'NONE' | 'MOSQUITO' | 'CATCHER' | 'SAMOSA';
+type ActiveGame = 'NONE' | 'MOSQUITO' | 'CATCHER' | 'SAMOSA' | 'BALLOON' | 'POSTER';
 
 interface GameItem {
   id: Exclude<ActiveGame, 'NONE'>;
@@ -40,6 +42,22 @@ const GAMES: GameItem[] = [
       'border-b-amber-500/80 shadow-[0_14px_24px_rgba(0,0,0,0.85),inset_0_2px_3px_rgba(255,255,255,0.28)] group-hover:shadow-[0_20px_35px_rgba(245,158,11,0.35),inset_0_2px_4px_rgba(255,255,255,0.4)]',
     textHover: 'group-hover:text-amber-400',
   },
+  {
+    id: 'BALLOON',
+    name: 'Balloon Flyer',
+    image: 'https://raw.githubusercontent.com/abhibhrt/VerseEx-Media/main/Baloon-Flyer/flyingbaloon.png',
+    glowStyle:
+      'border-b-sky-500/80 shadow-[0_14px_24px_rgba(0,0,0,0.85),inset_0_2px_3px_rgba(255,255,255,0.28)] group-hover:shadow-[0_20px_35px_rgba(14,165,233,0.35),inset_0_2px_4px_rgba(255,255,255,0.4)]',
+    textHover: 'group-hover:text-sky-400',
+  },
+  // {
+  //   id: 'POSTER',
+  //   name: 'Poster Smasher',
+  //   image: 'https://raw.githubusercontent.com/abhibhrt/VerseEx-Media/main/Games/boxing.png',
+  //   glowStyle:
+  //     'border-b-red-600/80 shadow-[0_14px_24px_rgba(0,0,0,0.85),inset_0_2px_3px_rgba(255,255,255,0.28)] group-hover:shadow-[0_20px_35px_rgba(239,68,68,0.35),inset_0_2px_4px_rgba(255,255,255,0.4)]',
+  //   textHover: 'group-hover:text-red-400',
+  // },
 ];
 
 export default function Home() {
@@ -89,6 +107,12 @@ export default function Home() {
             {selectedGame === 'SAMOSA' && (
               <SamosaStationGame onExit={() => setSelectedGame('NONE')} />
             )}
+            {selectedGame === 'BALLOON' && (
+              <BalloonFlyerGame onExit={() => setSelectedGame('NONE')} />
+            )}
+            {/* {selectedGame === 'POSTER' && (
+              <PosterSmasher onExit={() => setSelectedGame('NONE')} />
+            )} */}
           </div>
         </div>
       )}

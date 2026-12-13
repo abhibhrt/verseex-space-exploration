@@ -82,8 +82,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
   const imgMakerRef = useRef<HTMLImageElement | null>(null);
   const imgLocoRef = useRef<HTMLImageElement | null>(null);
 
-  const locoLaughCooldownRef = useRef(0);
-
   const dimsRef = useRef<Dimensions>({ width: 800, height: 500 });
   const sellerRef = useRef({ x: 75, y: 420 });
   const targetRef = useRef({ x: 75, y: 420 });
@@ -237,7 +235,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
     particlesRef.current = [];
     floatingTextsRef.current = [];
     stallMakeTimerRef.current = 0;
-    locoLaughCooldownRef.current = 0;
 
     nextTrainCooldownRef.current = 260;
     pendingArrivalNoteRef.current = 'ON TIME';
@@ -375,8 +372,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
     (ctx: CanvasRenderingContext2D, dims: Dimensions) => {
       const { width, height } = dims;
       frameCountRef.current++;
-
-      if (locoLaughCooldownRef.current > 0) locoLaughCooldownRef.current--;
 
       const trackTopY = Math.max(120, height * 0.54);
       const trackHeight = Math.max(38, height * 0.085);
@@ -556,9 +551,8 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
       }
 
       // ==================== 4. TRAIN ====================
-      // Longer coaches that span the full width of the canvas
       const coachCount = 6;
-      const sideMargin = 6; // train nearly flush to edges
+      const sideMargin = 6;
       const fullTrainWidth = width - sideMargin * 2;
       const engineW = fullTrainWidth * 0.16;
       const coachW = (fullTrainWidth - engineW) / coachCount;
@@ -591,7 +585,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
 
         if (nextTrainCooldownRef.current <= 0) {
           trainCounterRef.current += 1;
-          // Stop centered across the canvas so coaches span left-to-right
           const stopCenterX = width / 2;
 
           const windows: PassengerWindow[] = [];
@@ -619,8 +612,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
             windows,
           };
           playSoundRef.current('onTrainArrive.mp3', 0.75);
-          playSoundRef.current('loco.mp3', 0.75);
-          locoLaughCooldownRef.current = 180;
         }
       } else if (train.phase === 'APPROACHING') {
         const speed =
@@ -630,34 +621,22 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
           train.x = train.stopX;
           train.phase = 'STOPPED';
           train.locoLaughTimer = 65;
-          if (locoLaughCooldownRef.current <= 0) {
-            playSoundRef.current('loco.mp3', 0.75);
-            locoLaughCooldownRef.current = 180;
-          }
         }
       } else if (train.phase === 'STOPPED') {
         train.stopTimer--;
 
-        if (
-          train.stopTimer % 160 === 0 &&
-          train.stopTimer > 0 &&
-          locoLaughCooldownRef.current <= 0
-        ) {
+        if (train.stopTimer % 160 === 0 && train.stopTimer > 0) {
           train.locoLaughTimer = 55;
-          playSoundRef.current('loco.mp3', 0.7);
-          locoLaughCooldownRef.current = 180;
         }
 
-        // Health only decreases when train is leaving with unserved passengers
         const allServed = train.windows.every((w) => w.served >= w.wants);
 
         if ((train.stopTimer <= 0 || allServed) && !allServed) {
-          // Count passengers who leave without samosa → damage health
           let unservedCount = 0;
           for (const win of train.windows) {
             if (win.served < win.wants) {
               unservedCount += win.wants - win.served;
-              win.served = win.wants; // mark as gone
+              win.served = win.wants;
             }
           }
           if (unservedCount > 0) {
@@ -679,10 +658,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
         if (train.stopTimer <= 0 || allServed) {
           train.phase = 'DEPARTING';
           train.locoLaughTimer = 65;
-          if (locoLaughCooldownRef.current <= 0) {
-            playSoundRef.current('loco.mp3', 0.75);
-            locoLaughCooldownRef.current = 180;
-          }
         }
       } else if (train.phase === 'DEPARTING') {
         train.x += 6.8;
@@ -732,7 +707,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
 
           const win = train.windows[c];
           const remaining = win ? Math.max(0, win.wants - win.served) : 0;
-          // BIGGER passenger window
           const winW = Math.min(48, Math.max(34, coachW * 0.5));
           const winX = cLeft + (coachW - 3) / 2 - winW / 2;
           const winY = trainTop + 8;
@@ -745,7 +719,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
           ctx.fill();
 
           if (train.phase === 'STOPPED' && remaining > 0) {
-            // BIG passenger face
             ctx.fillStyle = '#fed7aa';
             ctx.beginPath();
             ctx.arc(winX + winW / 2, winY + winH / 2, winH * 0.34, 0, Math.PI * 2);
@@ -788,7 +761,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
         ctx.roundRect(engLeft + 4, trainTop - 7, engineW - 10, 5, [3, 8, 0, 0]);
         ctx.fill();
 
-        // BIGGER cab window + loco pilot
         const cabWinW = Math.min(44, engineW * 0.5);
         const cabWinH = Math.max(30, trainH * 0.55);
         const cabWinX = engLeft + engineW - cabWinW - 10;
@@ -801,7 +773,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
 
         const laughBob =
           train.locoLaughTimer > 0 ? Math.sin(frameCountRef.current * 0.7) * 3 : 0;
-        // MUCH BIGGER loco face
         drawFaceSprite(
           imgLocoRef.current,
           cabWinX + cabWinW / 2,
@@ -865,7 +836,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
       ctx.roundRect(makerX - 11, makerFeetY - 34, 22, 22, 4);
       ctx.fill();
 
-      // BIGGER maker face
       drawFaceSprite(imgMakerRef.current, makerX, makerFeetY - 48, 36, '#fed7aa');
 
       ctx.fillStyle = '#78350f';
@@ -905,7 +875,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
       ctx.beginPath();
       ctx.roundRect(makerX - 10, stallBottomY - 46, 20, 18, 4);
       ctx.fill();
-      // BIGGER maker face at counter
       drawFaceSprite(imgMakerRef.current, makerX, stallBottomY - 58, 34, '#fed7aa');
 
       const awningH = 18;
@@ -986,7 +955,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
         stallMakeTimerRef.current = 0;
       }
 
-      // Age samosas — no health damage on expiry now, just remove silently after 30s
       for (const s of samosasRef.current) {
         s.age++;
       }
@@ -1084,7 +1052,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
       ctx.lineTo(16, -24);
       ctx.stroke();
 
-      // BIGGER seller face
       drawFaceSprite(imgSellerRef.current, 0, -52, 40, '#fed7aa');
 
       ctx.fillStyle = '#d97706';
