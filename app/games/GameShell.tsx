@@ -12,13 +12,61 @@ import {
   FaSignOutAlt,
 } from 'react-icons/fa';
 
+export const MEDIA_BASE =
+  'https://raw.githubusercontent.com/abhibhrt/VerseEx-Media/main';
+
 export type Dimensions = {
   width: number;
   height: number;
 };
 
+export type Particle = {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  color: string;
+};
+
+export type LoopController = (fileName: string | null, volume?: number) => void;
+
+export type GameUtils = {
+  images: Record<string, HTMLImageElement>;
+  playSound: (fileName: string, volume?: number) => void;
+  setLoopSound: LoopController;
+  getLogicalCoords: (
+    e: React.PointerEvent<HTMLCanvasElement>,
+    dims: Dimensions
+  ) => { x: number; y: number };
+  drawFaceSprite: (
+    ctx: CanvasRenderingContext2D,
+    imageKey: string,
+    centerX: number,
+    centerY: number,
+    maxSize: number,
+    fallbackColor?: string
+  ) => void;
+  spawnParticles: (
+    list: Particle[],
+    x: number,
+    y: number,
+    color: string,
+    count?: number,
+    life?: number
+  ) => void;
+  updateAndDrawParticles: (
+    ctx: CanvasRenderingContext2D,
+    list: Particle[],
+    gravity?: number
+  ) => Particle[];
+};
+
 type GameShellProps = {
-  mediaBase: string;
+  mediaBase?: string;
+  preloadAudios?: string[];
+  preloadImages?: string[];
   score: number;
   initialScore?: number;
   health: number;
@@ -34,20 +82,29 @@ type GameShellProps = {
   onExit: () => void;
   onDimensionsChange?: (dims: Dimensions) => void;
   onMuteChange?: (muted: boolean) => void;
-  renderCanvas: (ctx: CanvasRenderingContext2D, dims: Dimensions) => void;
+  renderCanvas: (
+    ctx: CanvasRenderingContext2D,
+    dims: Dimensions,
+    utils: GameUtils
+  ) => void;
   onPointerMoveCanvas?: (
     e: React.PointerEvent<HTMLCanvasElement>,
-    dims: Dimensions
+    dims: Dimensions,
+    utils: GameUtils
   ) => void;
   onPointerDownCanvas?: (
     e: React.PointerEvent<HTMLCanvasElement>,
-    dims: Dimensions
+    dims: Dimensions,
+    utils: GameUtils
   ) => void;
   registerSoundPlayer?: (playSound: (fileName: string, volume?: number) => void) => void;
+  registerLoopPlayer?: (setLoopSound: LoopController) => void;
 };
 
 export default function GameShell({
-  mediaBase,
+  mediaBase = MEDIA_BASE,
+  preloadAudios = [],
+  preloadImages = [],
   score,
   initialScore = 0,
   health,
@@ -67,6 +124,7 @@ export default function GameShell({
   onPointerMoveCanvas,
   onPointerDownCanvas,
   registerSoundPlayer,
+  registerLoopPlayer,
 }: GameShellProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -76,10 +134,206 @@ export default function GameShell({
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const isMutedRef = useRef(false);
+  const gameOverRef = useRef(gameOver);
+  gameOverRef.current = gameOver;
+
   const dimensionsRef = useRef<Dimensions>({
     width: 800,
     height: landscapeHeight,
   });
+
+  // Preloaded media caches
+  const audioCacheRef = useRef<Record<string, HTMLAudioElement>>({});
+  const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
+  const loopAudioRef = useRef<{
+    fileName: string | null;
+    audio: HTMLAudioElement | null;
+  }>({ fileName: null, audio: null });
+
+  // Preload all requested audios into memory
+  useEffect(() => {
+    preloadAudios.forEach((fileName) => {
+      if (!audioCacheRef.current[fileName]) {
+        const audio = new Audio(`${mediaBase}/Audios/${fileName}`);
+        audio.preload = 'auto';
+        audio.load();
+        audioCacheRef.current[fileName] = audio;
+      }
+    });
+  }, [mediaBase, preloadAudios]);
+
+  // Preload all requested images into memory
+  useEffect(() => {
+    preloadImages.forEach((fileName) => {
+      if (!imageCacheRef.current[fileName]) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.src = `${mediaBase}/Images/${fileName}`;
+        imageCacheRef.current[fileName] = img;
+      }
+    });
+  }, [mediaBase, preloadImages]);
+
+  const stopLoopSound = useCallback(() => {
+    if (loopAudioRef.current.audio) {
+      try {
+        loopAudioRef.current.audio.pause();
+        loopAudioRef.current.audio.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+    }
+    loopAudioRef.current = { fileName: null, audio: null };
+  }, []);
+
+  // Stop loop audio automatically when game ends or unmounts
+  useEffect(() => {
+    if (gameOver) stopLoopSound();
+  }, [gameOver, stopLoopSound]);
+
+  useEffect(() => () => stopLoopSound(), [stopLoopSound]);
+
+  const playSound = useCallback(
+    (fileName: string, volume = 0.75) => {
+      if (isMutedRef.current) return;
+      try {
+        let baseAudio = audioCacheRef.current[fileName];
+        if (!baseAudio) {
+          baseAudio = new Audio(`${mediaBase}/Audios/${fileName}`);
+          baseAudio.preload = 'auto';
+          audioCacheRef.current[fileName] = baseAudio;
+        }
+        // Clone preloaded node so rapid overlapping SFX never cut each other off
+        const instance = baseAudio.cloneNode(true) as HTMLAudioElement;
+        instance.volume = volume;
+        instance.play().catch(() => {});
+      } catch (err) {
+        console.error('Audio playback failed:', err);
+      }
+    },
+    [mediaBase]
+  );
+
+  const setLoopSound: LoopController = useCallback(
+    (fileName, volume = 0.65) => {
+      if (isMutedRef.current || gameOverRef.current || !fileName) {
+        if (loopAudioRef.current.fileName !== null) {
+          stopLoopSound();
+        }
+        return;
+      }
+
+      if (loopAudioRef.current.fileName === fileName && loopAudioRef.current.audio) {
+        if (loopAudioRef.current.audio.paused) {
+          loopAudioRef.current.audio.play().catch(() => {});
+        }
+        return;
+      }
+
+      stopLoopSound();
+      try {
+        let baseAudio = audioCacheRef.current[fileName];
+        if (!baseAudio) {
+          baseAudio = new Audio(`${mediaBase}/Audios/${fileName}`);
+          baseAudio.preload = 'auto';
+          audioCacheRef.current[fileName] = baseAudio;
+        }
+        const loopInstance = baseAudio.cloneNode(true) as HTMLAudioElement;
+        loopInstance.loop = true;
+        loopInstance.volume = volume;
+        loopAudioRef.current = { fileName, audio: loopInstance };
+        loopInstance.play().catch(() => {});
+      } catch (err) {
+        console.error('Loop audio playback failed:', err);
+      }
+    },
+    [mediaBase, stopLoopSound]
+  );
+
+  useEffect(() => {
+    registerSoundPlayer?.(playSound);
+  }, [playSound, registerSoundPlayer]);
+
+  useEffect(() => {
+    registerLoopPlayer?.(setLoopSound);
+  }, [setLoopSound, registerLoopPlayer]);
+
+  // Shared canvas & gameplay helpers
+  const utilsRef = useRef<GameUtils>({
+    images: imageCacheRef.current,
+    playSound,
+    setLoopSound,
+    getLogicalCoords: (e, dims) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * dims.width,
+        y: ((e.clientY - rect.top) / rect.height) * dims.height,
+      };
+    },
+    drawFaceSprite: (
+      ctx,
+      imageKey,
+      centerX,
+      centerY,
+      maxSize,
+      fallbackColor = '#fed7aa'
+    ) => {
+      const img = imageCacheRef.current[imageKey];
+      if (img && img.complete && img.naturalWidth > 0) {
+        const aspect = img.naturalWidth / img.naturalHeight;
+        const drawW = aspect > 1 ? maxSize : maxSize * aspect;
+        const drawH = aspect > 1 ? maxSize / aspect : maxSize;
+        ctx.drawImage(
+          img,
+          centerX - drawW / 2,
+          centerY - drawH / 2,
+          drawW,
+          drawH
+        );
+      } else {
+        ctx.fillStyle = fallbackColor;
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, maxSize * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    spawnParticles: (list, x, y, color, count = 10, life = 22) => {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1 + Math.random() * 3.5;
+        list.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life,
+          maxLife: life,
+          color,
+        });
+      }
+    },
+    updateAndDrawParticles: (ctx, list, gravity = 0) => {
+      return list.filter((p) => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += gravity;
+        p.life--;
+
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        return p.life > 0;
+      });
+    },
+  });
+
+  // Keep function references fresh inside utilsRef
+  utilsRef.current.playSound = playSound;
+  utilsRef.current.setLoopSound = setLoopSound;
 
   // Pop animation whenever score changes from initialScore
   useEffect(() => {
@@ -98,17 +352,10 @@ export default function GameShell({
       if (rect.width === 0 || rect.height === 0) return;
 
       const aspect = rect.width / rect.height;
-      let nextDims: Dimensions;
-
-      if (aspect < 1) {
-        const logicalWidth = portraitWidth;
-        const logicalHeight = Math.round(logicalWidth / aspect);
-        nextDims = { width: logicalWidth, height: logicalHeight };
-      } else {
-        const logicalHeight = landscapeHeight;
-        const logicalWidth = Math.round(logicalHeight * aspect);
-        nextDims = { width: logicalWidth, height: logicalHeight };
-      }
+      const nextDims: Dimensions =
+        aspect < 1
+          ? { width: portraitWidth, height: Math.round(portraitWidth / aspect) }
+          : { width: Math.round(landscapeHeight * aspect), height: landscapeHeight };
 
       canvas.width = nextDims.width;
       canvas.height = nextDims.height;
@@ -148,6 +395,7 @@ export default function GameShell({
   };
 
   const handleExitGame = async () => {
+    stopLoopSound();
     if (document.fullscreenElement) {
       try {
         await document.exitFullscreen();
@@ -162,28 +410,15 @@ export default function GameShell({
     setIsMuted((prev) => {
       const next = !prev;
       isMutedRef.current = next;
+      if (next && loopAudioRef.current.audio) {
+        loopAudioRef.current.audio.pause();
+      } else if (!next && loopAudioRef.current.audio && !gameOverRef.current) {
+        loopAudioRef.current.audio.play().catch(() => {});
+      }
       onMuteChange?.(next);
       return next;
     });
   };
-
-  const playSound = useCallback(
-    (fileName: string, volume = 0.75) => {
-      if (isMutedRef.current) return;
-      try {
-        const audio = new Audio(`${mediaBase}/Audios/${fileName}`);
-        audio.volume = volume;
-        audio.play().catch(() => {});
-      } catch (err) {
-        console.error('Audio playback failed:', err);
-      }
-    },
-    [mediaBase]
-  );
-
-  useEffect(() => {
-    registerSoundPlayer?.(playSound);
-  }, [playSound, registerSoundPlayer]);
 
   // Main animation loop driven by GameShell
   useEffect(() => {
@@ -195,7 +430,7 @@ export default function GameShell({
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx) {
-        renderCanvas(ctx, dimensionsRef.current);
+        renderCanvas(ctx, dimensionsRef.current, utilsRef.current);
       }
       animationFrameId = requestAnimationFrame(tick);
     };
@@ -314,8 +549,12 @@ export default function GameShell({
       >
         <canvas
           ref={canvasRef}
-          onPointerMove={(e) => onPointerMoveCanvas?.(e, dimensionsRef.current)}
-          onPointerDown={(e) => onPointerDownCanvas?.(e, dimensionsRef.current)}
+          onPointerMove={(e) =>
+            onPointerMoveCanvas?.(e, dimensionsRef.current, utilsRef.current)
+          }
+          onPointerDown={(e) =>
+            onPointerDownCanvas?.(e, dimensionsRef.current, utilsRef.current)
+          }
           className={`w-full h-full block touch-none ${canvasCursorClass} ${
             isFullscreen ? '' : 'border-2 border-slate-700 rounded-b-xl shadow-2xl'
           }`}

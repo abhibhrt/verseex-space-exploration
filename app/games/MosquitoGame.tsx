@@ -1,11 +1,19 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { FaExpand } from 'react-icons/fa';
-import GameShell, { Dimensions } from './GameShell';
+import GameShell, { Dimensions, GameUtils, Particle } from './GameShell';
 
-const MEDIA_BASE =
-  'https://raw.githubusercontent.com/abhibhrt/VerseEx-Media/main';
+const PRELOAD_AUDIOS = [
+  'amtb-mkb.mp3',
+  'amtb-aag.mp3',
+  'amtb-baap.mp3',
+  'ran-mkc.mp3',
+  'ran-bsdk.mp3',
+  'ran-cnaaa.mp3',
+];
+
+const PRELOAD_IMAGES = ['amtb-angry.png', 'amtb-shocked.png'];
 
 type Bullet = {
   x: number;
@@ -24,15 +32,6 @@ type Mosquito = {
   wobbleOffset: number;
 };
 
-type Particle = {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  color: string;
-};
-
 type MosquitoGameProps = {
   onExit: () => void;
 };
@@ -43,11 +42,6 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
   const [gameOver, setGameOver] = useState(false);
 
   const playSoundRef = useRef<(fileName: string, volume?: number) => void>(() => {});
-
-  // Face reaction images (.png)
-  const imgAimRef = useRef<HTMLImageElement | null>(null);
-  const imgBiteRef = useRef<HTMLImageElement | null>(null);
-
   const reactionTimerRef = useRef(0);
   const currentFaceRef = useRef<'aim' | 'bite'>('aim');
 
@@ -61,19 +55,6 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
   const frameCountRef = useRef(0);
   const mosquitoSpawnCountRef = useRef(0);
   const gameOverRef = useRef(false);
-
-  // Preload .png images from GitHub
-  useEffect(() => {
-    const imgAim = new Image();
-    imgAim.crossOrigin = 'anonymous';
-    imgAim.src = `${MEDIA_BASE}/Images/amtb-angry.png`;
-    imgAimRef.current = imgAim;
-
-    const imgBite = new Image();
-    imgBite.crossOrigin = 'anonymous';
-    imgBite.src = `${MEDIA_BASE}/Images/amtb-shocked.png`;
-    imgBiteRef.current = imgBite;
-  }, []);
 
   const triggerGameOver = useCallback(() => {
     if (gameOverRef.current) return;
@@ -103,85 +84,48 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
     setGameOver(false);
   }, []);
 
-  const getLogicalCoords = (
-    clientX: number,
-    clientY: number,
-    rect: DOMRect,
-    dims: Dimensions
-  ) => ({
-    x: ((clientX - rect.left) / rect.width) * dims.width,
-    y: ((clientY - rect.top) / rect.height) * dims.height,
-  });
-
-  const fireAt = (targetX: number, targetY: number, dims: Dimensions) => {
-    if (gameOverRef.current) return;
-    mouseRef.current = { x: targetX, y: targetY };
-
-    triggerReaction('aim', 25);
-    playSoundRef.current('amtb-mkb.mp3', 0.6);
-
-    const playerX = dims.width / 2;
-    const playerY = dims.height - 85;
-    const gunOriginX = playerX;
-    const gunOriginY = playerY + 26;
-
-    const angle = Math.atan2(targetY - gunOriginY, targetX - gunOriginX);
-    const speed = 13;
-
-    bulletsRef.current.push({
-      x: gunOriginX + Math.cos(angle) * 38,
-      y: gunOriginY + Math.sin(angle) * 38,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-    });
-  };
-
   const handlePointerMove = useCallback(
-    (e: React.PointerEvent<HTMLCanvasElement>, dims: Dimensions) => {
-      mouseRef.current = getLogicalCoords(
-        e.clientX,
-        e.clientY,
-        e.currentTarget.getBoundingClientRect(),
-        dims
-      );
+    (e: React.PointerEvent<HTMLCanvasElement>, dims: Dimensions, utils: GameUtils) => {
+      mouseRef.current = utils.getLogicalCoords(e, dims);
     },
     []
   );
 
   const handlePointerDown = useCallback(
-    (e: React.PointerEvent<HTMLCanvasElement>, dims: Dimensions) => {
-      const coords = getLogicalCoords(
-        e.clientX,
-        e.clientY,
-        e.currentTarget.getBoundingClientRect(),
-        dims
-      );
-      fireAt(coords.x, coords.y, dims);
+    (e: React.PointerEvent<HTMLCanvasElement>, dims: Dimensions, utils: GameUtils) => {
+      if (gameOverRef.current) return;
+      const { x: targetX, y: targetY } = utils.getLogicalCoords(e, dims);
+      mouseRef.current = { x: targetX, y: targetY };
+
+      triggerReaction('aim', 25);
+      utils.playSound('amtb-mkb.mp3', 0.6);
+
+      const gunOriginX = dims.width / 2;
+      const gunOriginY = dims.height - 59;
+      const angle = Math.atan2(targetY - gunOriginY, targetX - gunOriginX);
+      const speed = 13;
+
+      bulletsRef.current.push({
+        x: gunOriginX + Math.cos(angle) * 38,
+        y: gunOriginY + Math.sin(angle) * 38,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+      });
     },
     []
   );
 
   const renderCanvas = useCallback(
-    (ctx: CanvasRenderingContext2D, dims: Dimensions) => {
+    (ctx: CanvasRenderingContext2D, dims: Dimensions, utils: GameUtils) => {
       const { width, height } = dims;
       const playerX = width / 2;
       const playerY = height - 85;
 
       const spawnMosquito = () => {
         const side = Math.floor(Math.random() * 3);
-        let x = 0;
-        let y = 0;
-
-        if (side === 0) {
-          x = Math.random() * width;
-          y = -20;
-        } else if (side === 1) {
-          x = -20;
-          y = Math.random() * (height * 0.55);
-        } else {
-          x = width + 20;
-          y = Math.random() * (height * 0.55);
-        }
+        const x =
+          side === 0 ? Math.random() * width : side === 1 ? -20 : width + 20;
+        const y = side === 0 ? -20 : Math.random() * (height * 0.55);
 
         const angle = Math.atan2(playerY - y, playerX - x);
         const speed = 1.5 + Math.random() * 1.0 + scoreRef.current * 0.0015;
@@ -192,7 +136,7 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
             (mosquitoSpawnCountRef.current / 2) % 2 === 1
               ? 'ran-mkc.mp3'
               : 'ran-bsdk.mp3';
-          playSoundRef.current(arriveSound, 0.5);
+          utils.playSound(arriveSound, 0.5);
         }
 
         mosquitoesRef.current.push({
@@ -204,21 +148,6 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
           radius: 18,
           wobbleOffset: Math.random() * Math.PI * 2,
         });
-      };
-
-      const createSplash = (x: number, y: number, color: string) => {
-        for (let i = 0; i < 10; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          const speed = 1 + Math.random() * 3.5;
-          particlesRef.current.push({
-            x,
-            y,
-            vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed,
-            life: 22,
-            color,
-          });
-        }
       };
 
       const drawMosquito = (m: Mosquito, frame: number) => {
@@ -367,38 +296,15 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
         ctx.fillStyle = '#451a03';
         ctx.fillRect(bedX - 10, height - 22, bedW + 20, 22);
 
-        const faceImg =
-          currentFaceRef.current === 'bite' ? imgBiteRef.current : imgAimRef.current;
-        const faceSize = 68;
-        const faceX = playerX - faceSize / 2;
-        const faceY = playerY - 62;
-
-        if (faceImg && faceImg.complete && faceImg.naturalWidth > 0) {
-          const imgAspect = faceImg.naturalWidth / faceImg.naturalHeight;
-          let drawW = faceSize;
-          let drawH = faceSize;
-          if (imgAspect > 1) {
-            drawH = faceSize / imgAspect;
-          } else {
-            drawW = faceSize * imgAspect;
-          }
-          ctx.drawImage(
-            faceImg,
-            playerX - drawW / 2,
-            faceY + (faceSize - drawH) / 2,
-            drawW,
-            drawH
-          );
-        } else {
-          ctx.fillStyle = '#fed7aa';
-          ctx.fillRect(faceX, faceY, faceSize, faceSize);
-        }
+        const faceKey =
+          currentFaceRef.current === 'bite' ? 'amtb-shocked.png' : 'amtb-angry.png';
+        utils.drawFaceSprite(ctx, faceKey, playerX, playerY - 28, 68);
 
         if (currentFaceRef.current === 'bite' && reactionTimerRef.current > 0) {
           ctx.fillStyle = '#ef4444';
           ctx.font = 'bold 18px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText('OUCH! BITTEN!', playerX, faceY - 8);
+          ctx.fillText('OUCH! BITTEN!', playerX, playerY - 70);
         }
 
         const gunOriginX = playerX;
@@ -511,9 +417,8 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
         b.y += b.vy;
 
         const isInside = b.x > 0 && b.x < width && b.y > 0 && b.y < height;
-
         if (!isInside) {
-          playSoundRef.current('ran-cnaaa.mp3', 0.5);
+          utils.playSound('ran-cnaaa.mp3', 0.5);
           return false;
         }
 
@@ -521,23 +426,19 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
         ctx.beginPath();
         ctx.arc(b.x, b.y, 4.5, 0, Math.PI * 2);
         ctx.fill();
-
         return true;
       });
 
       const remainingMosquitoes: Mosquito[] = [];
-
       for (const m of mosquitoesRef.current) {
         const jitterX = Math.sin(frameCountRef.current * 0.2 + m.wobbleOffset) * 1.6;
         const jitterY = Math.cos(frameCountRef.current * 0.2 + m.wobbleOffset) * 1.6;
-
         m.x += m.vx + jitterX;
         m.y += m.vy + jitterY;
 
         let hit = false;
         bulletsRef.current = bulletsRef.current.filter((b) => {
-          const dist = Math.hypot(b.x - m.x, b.y - m.y);
-          if (dist < m.radius + 8) {
+          if (Math.hypot(b.x - m.x, b.y - m.y) < m.radius + 8) {
             hit = true;
             return false;
           }
@@ -547,17 +448,23 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
         if (hit) {
           scoreRef.current += 10;
           setScore(scoreRef.current);
-          createSplash(m.x, m.y, '#ef4444');
+          utils.spawnParticles(particlesRef.current, m.x, m.y, '#ef4444', 10, 22);
           continue;
         }
 
-        const distToPlayer = Math.hypot(m.x - playerX, m.y - (playerY - 20));
-        if (distToPlayer < 48) {
+        if (Math.hypot(m.x - playerX, m.y - (playerY - 20)) < 48) {
           triggerReaction('bite', 45);
-          playSoundRef.current('amtb-aag.mp3', 0.8);
+          utils.playSound('amtb-aag.mp3', 0.8);
           healthRef.current = Math.max(0, healthRef.current - 15);
           setHealth(healthRef.current);
-          createSplash(playerX, playerY - 20, '#dc2626');
+          utils.spawnParticles(
+            particlesRef.current,
+            playerX,
+            playerY - 20,
+            '#dc2626',
+            10,
+            22
+          );
 
           if (healthRef.current <= 0) {
             triggerGameOver();
@@ -570,27 +477,15 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
       }
       mosquitoesRef.current = remainingMosquitoes;
 
-      particlesRef.current = particlesRef.current.filter((p) => {
-        p.x += p.vx;
-        p.y += p.vy;
-        p.life--;
-
-        ctx.fillStyle = p.color;
-        ctx.globalAlpha = p.life / 22;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-
-        return p.life > 0;
-      });
+      particlesRef.current = utils.updateAndDrawParticles(ctx, particlesRef.current);
     },
     [triggerGameOver]
   );
 
   return (
     <GameShell
-      mediaBase={MEDIA_BASE}
+      preloadAudios={PRELOAD_AUDIOS}
+      preloadImages={PRELOAD_IMAGES}
       score={score}
       initialScore={0}
       health={health}

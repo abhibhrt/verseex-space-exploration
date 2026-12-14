@@ -2,10 +2,22 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FaExpand } from 'react-icons/fa';
-import GameShell, { Dimensions } from './GameShell';
+import GameShell, { Dimensions, GameUtils, LoopController } from './GameShell';
 
-const MEDIA_BASE =
-  'https://raw.githubusercontent.com/abhibhrt/VerseEx-Media/main/Baloon-Flyer';
+const PRELOAD_AUDIOS = [
+  'md-udta.mp3',
+  'acp-mc.mp3',
+  'raga-aalu.mp3',
+  'md-bkl.mp3',
+  'md-bhujyam.mp3',
+];
+
+const PRELOAD_IMAGES = [
+  'md-smile.png',
+  'md-angry.png',
+  'raga-laugh.png',
+  'acp-angry.png',
+];
 
 const INITIAL_SCORE = 0;
 
@@ -58,7 +70,7 @@ type Cloud = {
   layers: number;
 };
 
-type Particle = {
+type RichParticle = {
   x: number;
   y: number;
   vx: number;
@@ -87,27 +99,56 @@ type BalloonFlyerGameProps = {
   onExit: () => void;
 };
 
+const createInitialBalloons = (): Balloon[] => [
+  {
+    id: 0,
+    offsetX: -30,
+    offsetY: -94,
+    color: '#dc2626',
+    highlight: '#fca5a5',
+    shadow: '#991b1b',
+    popped: false,
+    swayPhase: 0,
+    swaySpeed: 0.05,
+  },
+  {
+    id: 1,
+    offsetX: 0,
+    offsetY: -110,
+    color: '#eab308',
+    highlight: '#fef08a',
+    shadow: '#a16207',
+    popped: false,
+    swayPhase: 2.1,
+    swaySpeed: 0.048,
+  },
+  {
+    id: 2,
+    offsetX: 30,
+    offsetY: -94,
+    color: '#2563eb',
+    highlight: '#93c5fd',
+    shadow: '#1e40af',
+    popped: false,
+    swayPhase: 4.2,
+    swaySpeed: 0.052,
+  },
+];
+
 export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
   const [score, setScore] = useState(INITIAL_SCORE);
   const [health, setHealth] = useState(100);
   const [gameOver, setGameOver] = useState(false);
 
   const playSoundRef = useRef<(fileName: string, volume?: number) => void>(() => {});
+  const setLoopSoundRef = useRef<LoopController>(() => {});
   const isMutedRef = useRef(false);
 
-  const flyingAudioRef = useRef<HTMLAudioElement | null>(null);
-  const villainAudioRef = useRef<{
+  // Exclusive villain voice tracker (prevents overlap, switches on opposite villain)
+  const villainVoiceRef = useRef<{
     type: 'SHAKA' | 'RAKA' | null;
-    audio: HTMLAudioElement | null;
-  }>({ type: null, audio: null });
-
-  const preloadedSakaRef = useRef<HTMLAudioElement | null>(null);
-  const preloadedRakaRef = useRef<HTMLAudioElement | null>(null);
-  const preloadedHitRef = useRef<HTMLAudioElement | null>(null);
-
-  const imgFlyerRef = useRef<HTMLImageElement | null>(null);
-  const imgShakaRef = useRef<HTMLImageElement | null>(null);
-  const imgRakaRef = useRef<HTMLImageElement | null>(null);
+    endsAt: number;
+  }>({ type: null, endsAt: 0 });
 
   const dimsRef = useRef<Dimensions>({ width: 800, height: 500 });
   const flyerRef = useRef({
@@ -122,42 +163,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
   });
   const targetRef = useRef({ x: 200, y: 260 });
 
-  const balloonsRef = useRef<Balloon[]>([
-    {
-      id: 0,
-      offsetX: -30,
-      offsetY: -94,
-      color: '#dc2626',
-      highlight: '#fca5a5',
-      shadow: '#991b1b',
-      popped: false,
-      swayPhase: 0,
-      swaySpeed: 0.05,
-    },
-    {
-      id: 1,
-      offsetX: 0,
-      offsetY: -110,
-      color: '#eab308',
-      highlight: '#fef08a',
-      shadow: '#a16207',
-      popped: false,
-      swayPhase: 2.1,
-      swaySpeed: 0.048,
-    },
-    {
-      id: 2,
-      offsetX: 30,
-      offsetY: -94,
-      color: '#2563eb',
-      highlight: '#93c5fd',
-      shadow: '#1e40af',
-      popped: false,
-      swayPhase: 4.2,
-      swaySpeed: 0.052,
-    },
-  ]);
-
+  const balloonsRef = useRef<Balloon[]>(createInitialBalloons());
   const villainsRef = useRef<Villain[]>([]);
   const pinsRef = useRef<Pin[]>([]);
   const spawnTimerRef = useRef(70);
@@ -169,7 +175,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
     { x: 860, y: 210, scale: 0.8, speed: 0.6, opacity: 0.7, layers: 3 },
   ]);
 
-  const particlesRef = useRef<Particle[]>([]);
+  const particlesRef = useRef<RichParticle[]>([]);
   const floatingTextsRef = useRef<FloatingText[]>([]);
 
   const scoreRef = useRef(INITIAL_SCORE);
@@ -178,159 +184,29 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
   const frameCountRef = useRef(0);
   const shakeRef = useRef(0);
 
-  const stopVillainAudio = useCallback(() => {
-    if (villainAudioRef.current.audio) {
-      try {
-        villainAudioRef.current.audio.pause();
-        villainAudioRef.current.audio.currentTime = 0;
-      } catch {
-        // Ignore
-      }
-    }
-    villainAudioRef.current = { type: null, audio: null };
-  }, []);
-
-  const stopFlyingAudio = useCallback(() => {
-    if (flyingAudioRef.current) {
-      try {
-        flyingAudioRef.current.pause();
-        flyingAudioRef.current.currentTime = 0;
-      } catch {
-        // Ignore
-      }
-      flyingAudioRef.current = null;
-    }
-  }, []);
-
-  const stopAllLoopAndVillainAudio = useCallback(() => {
-    stopFlyingAudio();
-    stopVillainAudio();
-  }, [stopFlyingAudio, stopVillainAudio]);
-
-  // Same villain playing -> keep playing; opposite villain appears -> switch immediately
   const playVillainVoice = useCallback(
-    (type: 'SHAKA' | 'RAKA') => {
+    (type: 'SHAKA' | 'RAKA', playSound: (fileName: string, volume?: number) => void) => {
       if (isMutedRef.current || gameOverRef.current || flyerRef.current.falling) {
         return;
       }
+      const now = performance.now();
+      const active = villainVoiceRef.current;
 
-      const active = villainAudioRef.current;
-      const isPlaying =
-        active.audio !== null && !active.audio.paused && !active.audio.ended;
-
-      // Same villain sound is already playing -> do not restart or overlap
-      if (isPlaying && active.type === type) {
+      // Same villain still speaking -> don't overlap
+      if (active.type === type && now < active.endsAt) {
         return;
       }
 
-      // Opposite villain sound is playing -> stop it and switch to the new villain's sound
-      if (isPlaying && active.type !== type) {
-        stopVillainAudio();
-      }
-
-      const fileName = type === 'SHAKA' ? 'acp-mc.mp3' : 'raga-aalu.mp3';
-      const baseAudio =
-        type === 'SHAKA' ? preloadedSakaRef.current : preloadedRakaRef.current;
-
-      try {
-        const audio = baseAudio || new Audio(`${MEDIA_BASE}/${fileName}`);
-        audio.currentTime = 0;
-        audio.volume = 0.9;
-        audio.onended = () => {
-          if (villainAudioRef.current.audio === audio) {
-            villainAudioRef.current = { type: null, audio: null };
-          }
-        };
-        villainAudioRef.current = { type, audio };
-        audio.play().catch(() => {
-          // Fallback to GameShell sound player if direct Audio play is blocked
-          playSoundRef.current(fileName, 0.9);
-          if (villainAudioRef.current.audio === audio) {
-            villainAudioRef.current = { type: null, audio: null };
-          }
-        });
-      } catch {
-        playSoundRef.current(fileName, 0.9);
-      }
+      const fileName = type === 'RAKA' ? 'acp-mc.mp3' : 'raga-aalu.mp3';
+      villainVoiceRef.current = { type, endsAt: now + 2200 };
+      playSound(fileName, 0.9);
     },
-    [stopVillainAudio]
+    []
   );
-
-  const ensureFlyingAudio = useCallback(() => {
-    if (isMutedRef.current || gameOverRef.current || flyerRef.current.falling) {
-      if (flyingAudioRef.current) stopFlyingAudio();
-      return;
-    }
-    if (flyingAudioRef.current) {
-      if (flyingAudioRef.current.paused) {
-        flyingAudioRef.current.play().catch(() => {});
-      }
-      return;
-    }
-    try {
-      const audio = new Audio(`${MEDIA_BASE}/Audios/md-udta.mp3`);
-      audio.loop = true;
-      audio.volume = 0.45;
-      flyingAudioRef.current = audio;
-      audio.play().catch(() => {});
-    } catch (err) {
-      console.error('Flying audio failed:', err);
-    }
-  }, [stopFlyingAudio]);
 
   const handleMuteChange = useCallback((muted: boolean) => {
     isMutedRef.current = muted;
-    if (muted) {
-      if (flyingAudioRef.current) flyingAudioRef.current.pause();
-      if (villainAudioRef.current.audio) villainAudioRef.current.audio.pause();
-    } else if (!gameOverRef.current && !flyerRef.current.falling) {
-      if (flyingAudioRef.current) {
-        flyingAudioRef.current.play().catch(() => {});
-      }
-      if (villainAudioRef.current.audio && !villainAudioRef.current.audio.ended) {
-        villainAudioRef.current.audio.play().catch(() => {});
-      }
-    }
   }, []);
-
-  // Play hit sound when a mace bullet strikes a balloon
-  const playHitSound = useCallback(() => {
-    if (isMutedRef.current) return;
-    try {
-      const base = preloadedHitRef.current;
-      const audio = base || new Audio(`${MEDIA_BASE}/Audios/md-bkl.mp3`);
-      audio.currentTime = 0;
-      audio.volume = 0.9;
-      audio.play().catch(() => {
-        playSoundRef.current('md-bkl.mp3', 0.9);
-      });
-    } catch {
-      playSoundRef.current('md-bkl.mp3', 0.9);
-    }
-  }, []);
-
-  useEffect(() => {
-    const loadImg = (fileName: string) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.src = `${MEDIA_BASE}/Images/${fileName}`;
-      return img;
-    };
-    imgFlyerRef.current = loadImg('md-smile.png');
-    imgShakaRef.current = loadImg('raga-laugh.png');
-    imgRakaRef.current = loadImg('acp-angry.png');
-
-    const loadAudio = (fileName: string) => {
-      const audio = new Audio(`${MEDIA_BASE}/${fileName}`);
-      audio.preload = 'auto';
-      return audio;
-    };
-    preloadedSakaRef.current = loadAudio('acp-mc.mp3');
-    preloadedRakaRef.current = loadAudio('raga-aalu.mp3');
-    preloadedHitRef.current = loadAudio('md-bkl.mp3');
-
-    return () => stopAllLoopAndVillainAudio();
-  }, [stopAllLoopAndVillainAudio]);
 
   const addFloatingText = (
     text: string,
@@ -382,12 +258,14 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
   const triggerGameOver = useCallback(() => {
     if (gameOverRef.current) return;
     gameOverRef.current = true;
-    stopAllLoopAndVillainAudio();
+    setLoopSoundRef.current(null);
     setGameOver(true);
-  }, [stopAllLoopAndVillainAudio]);
+  }, []);
 
   const resetGame = useCallback(() => {
-    stopAllLoopAndVillainAudio();
+    setLoopSoundRef.current(null);
+    villainVoiceRef.current = { type: null, endsAt: 0 };
+
     const { width, height } = dimsRef.current;
     const startX = Math.max(110, width * 0.25);
     const startY = Math.max(150, height * 0.52);
@@ -404,42 +282,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
     };
     targetRef.current = { x: startX, y: startY };
 
-    balloonsRef.current = [
-      {
-        id: 0,
-        offsetX: -30,
-        offsetY: -94,
-        color: '#dc2626',
-        highlight: '#fca5a5',
-        shadow: '#991b1b',
-        popped: false,
-        swayPhase: 0,
-        swaySpeed: 0.05,
-      },
-      {
-        id: 1,
-        offsetX: 0,
-        offsetY: -110,
-        color: '#eab308',
-        highlight: '#fef08a',
-        shadow: '#a16207',
-        popped: false,
-        swayPhase: 2.1,
-        swaySpeed: 0.048,
-      },
-      {
-        id: 2,
-        offsetX: 30,
-        offsetY: -94,
-        color: '#2563eb',
-        highlight: '#93c5fd',
-        shadow: '#1e40af',
-        popped: false,
-        swayPhase: 4.2,
-        swaySpeed: 0.052,
-      },
-    ];
-
+    balloonsRef.current = createInitialBalloons();
     villainsRef.current = [];
     pinsRef.current = [];
     particlesRef.current = [];
@@ -454,96 +297,52 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
     setScore(INITIAL_SCORE);
     setHealth(100);
     setGameOver(false);
-  }, [stopAllLoopAndVillainAudio]);
+  }, []);
 
   const handleDimensionsChange = useCallback((dims: Dimensions) => {
     dimsRef.current = dims;
     if (!flyerRef.current.falling) {
-      const clampedX = Math.max(
-        55,
-        Math.min(dims.width - 55, flyerRef.current.x)
-      );
-      const clampedY = Math.max(
-        130,
-        Math.min(dims.height - 45, flyerRef.current.y)
-      );
+      const clampedX = Math.max(55, Math.min(dims.width - 55, flyerRef.current.x));
+      const clampedY = Math.max(130, Math.min(dims.height - 45, flyerRef.current.y));
       flyerRef.current.x = clampedX;
       flyerRef.current.y = clampedY;
       targetRef.current = { x: clampedX, y: clampedY };
     }
   }, []);
 
-  const applyCursorTarget = useCallback(
-    (clientX: number, clientY: number, rect: DOMRect, dims: Dimensions) => {
+  const handlePointerInput = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>, dims: Dimensions, utils: GameUtils) => {
       if (gameOverRef.current || flyerRef.current.falling) return;
-      const lx = ((clientX - rect.left) / rect.width) * dims.width;
-      const ly = ((clientY - rect.top) / rect.height) * dims.height;
+      const { x, y } = utils.getLogicalCoords(e, dims);
       targetRef.current = {
-        x: Math.max(55, Math.min(dims.width - 55, lx)),
-        y: Math.max(130, Math.min(dims.height - 45, ly)),
+        x: Math.max(55, Math.min(dims.width - 55, x)),
+        y: Math.max(130, Math.min(dims.height - 45, y)),
       };
     },
     []
   );
 
-  const handlePointerMove = useCallback(
-    (e: React.PointerEvent<HTMLCanvasElement>, dims: Dimensions) => {
-      applyCursorTarget(
-        e.clientX,
-        e.clientY,
-        e.currentTarget.getBoundingClientRect(),
-        dims
-      );
-    },
-    [applyCursorTarget]
-  );
-
-  const handlePointerDown = useCallback(
-    (e: React.PointerEvent<HTMLCanvasElement>, dims: Dimensions) => {
-      applyCursorTarget(
-        e.clientX,
-        e.clientY,
-        e.currentTarget.getBoundingClientRect(),
-        dims
-      );
-    },
-    [applyCursorTarget]
-  );
-
   useEffect(() => {
     const keys = { left: false, right: false, up: false, down: false };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A')
-        keys.left = true;
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D')
-        keys.right = true;
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = true;
-      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S')
-        keys.down = true;
+    const setKey = (key: string, pressed: boolean) => {
+      if (key === 'ArrowLeft' || key === 'a' || key === 'A') keys.left = pressed;
+      if (key === 'ArrowRight' || key === 'd' || key === 'D') keys.right = pressed;
+      if (key === 'ArrowUp' || key === 'w' || key === 'W') keys.up = pressed;
+      if (key === 'ArrowDown' || key === 's' || key === 'S') keys.down = pressed;
     };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A')
-        keys.left = false;
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D')
-        keys.right = false;
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W')
-        keys.up = false;
-      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S')
-        keys.down = false;
-    };
+    const onKeyDown = (e: KeyboardEvent) => setKey(e.key, true);
+    const onKeyUp = (e: KeyboardEvent) => setKey(e.key, false);
+
     const interval = setInterval(() => {
       if (gameOverRef.current || flyerRef.current.falling) return;
       const { width, height } = dimsRef.current;
       const step = 9;
-      if (keys.left)
-        targetRef.current.x = Math.max(55, targetRef.current.x - step);
-      if (keys.right)
-        targetRef.current.x = Math.min(width - 55, targetRef.current.x + step);
-      if (keys.up)
-        targetRef.current.y = Math.max(130, targetRef.current.y - step);
-      if (keys.down)
-        targetRef.current.y = Math.min(height - 45, targetRef.current.y + step);
+      if (keys.left) targetRef.current.x = Math.max(55, targetRef.current.x - step);
+      if (keys.right) targetRef.current.x = Math.min(width - 55, targetRef.current.x + step);
+      if (keys.up) targetRef.current.y = Math.max(130, targetRef.current.y - step);
+      if (keys.down) targetRef.current.y = Math.min(height - 45, targetRef.current.y + step);
     }, 16);
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     return () => {
@@ -554,7 +353,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
   }, []);
 
   const renderCanvas = useCallback(
-    (ctx: CanvasRenderingContext2D, dims: Dimensions) => {
+    (ctx: CanvasRenderingContext2D, dims: Dimensions, utils: GameUtils) => {
       const { width, height } = dims;
       frameCountRef.current++;
 
@@ -564,34 +363,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       }
       const shakeX = (Math.random() - 0.5) * shakeRef.current;
       const shakeY = (Math.random() - 0.5) * shakeRef.current;
-
-      const drawFaceSprite = (
-        img: HTMLImageElement | null,
-        centerX: number,
-        centerY: number,
-        maxSize: number,
-        fallbackColor: string
-      ) => {
-        if (img && img.complete && img.naturalWidth > 0) {
-          const aspect = img.naturalWidth / img.naturalHeight;
-          let drawW = maxSize;
-          let drawH = maxSize;
-          if (aspect > 1) drawH = maxSize / aspect;
-          else drawW = maxSize * aspect;
-          ctx.drawImage(
-            img,
-            centerX - drawW / 2,
-            centerY - drawH / 2,
-            drawW,
-            drawH
-          );
-        } else {
-          ctx.fillStyle = fallbackColor;
-          ctx.beginPath();
-          ctx.arc(centerX, centerY, maxSize * 0.38, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      };
 
       // ==================== 1. REALISTIC SKY & ATMOSPHERE ====================
       const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
@@ -603,25 +374,16 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, width, height);
 
-      // Atmospheric haze near horizon
       const hazeGrad = ctx.createLinearGradient(0, height * 0.6, 0, height);
       hazeGrad.addColorStop(0, 'rgba(255,255,255,0)');
       hazeGrad.addColorStop(1, 'rgba(255,255,255,0.28)');
       ctx.fillStyle = hazeGrad;
       ctx.fillRect(0, height * 0.6, width, height * 0.4);
 
-      // Sun with realistic layered bloom
       const sunX = width - 88;
       const sunY = 74;
       for (let i = 6; i >= 1; i--) {
-        const glow = ctx.createRadialGradient(
-          sunX,
-          sunY,
-          i * 6,
-          sunX,
-          sunY,
-          i * 34
-        );
+        const glow = ctx.createRadialGradient(sunX, sunY, i * 6, sunX, sunY, i * 34);
         glow.addColorStop(0, `rgba(255, 246, 214, ${0.14 / i})`);
         glow.addColorStop(0.45, `rgba(255, 236, 170, ${0.07 / i})`);
         glow.addColorStop(1, 'rgba(255, 236, 170, 0)');
@@ -630,14 +392,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.arc(sunX, sunY, i * 34, 0, Math.PI * 2);
         ctx.fill();
       }
-      const sunBody = ctx.createRadialGradient(
-        sunX - 7,
-        sunY - 7,
-        2,
-        sunX,
-        sunY,
-        28
-      );
+      const sunBody = ctx.createRadialGradient(sunX - 7, sunY - 7, 2, sunX, sunY, 28);
       sunBody.addColorStop(0, '#fffdf5');
       sunBody.addColorStop(0.55, '#fff3c4');
       sunBody.addColorStop(0.85, '#ffe28a');
@@ -647,7 +402,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       ctx.arc(sunX, sunY, 26, 0, Math.PI * 2);
       ctx.fill();
 
-      // Soft lens flare
       const flare = ctx.createRadialGradient(
         sunX - 48,
         sunY + 40,
@@ -675,7 +429,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.translate(c.x + shakeX * 0.3, c.y + shakeY * 0.3);
         ctx.scale(c.scale, c.scale);
 
-        // Cloud base shadow
         ctx.fillStyle = `rgba(70, 96, 128, ${c.opacity * 0.32})`;
         ctx.beginPath();
         ctx.ellipse(6, 10, 62, 20, 0, 0, Math.PI * 2);
@@ -690,14 +443,12 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           { dx: 42, dy: -15, r: 23 },
         ];
 
-        // Mid-tone cloud mass
         for (const p of puffs.slice(0, c.layers)) {
           ctx.fillStyle = `rgba(214, 228, 242, ${c.opacity * 0.72})`;
           ctx.beginPath();
           ctx.arc(p.dx + 2, p.dy + 4, p.r, 0, Math.PI * 2);
           ctx.fill();
         }
-        // Soft lit tops with gradient
         for (const p of puffs.slice(0, c.layers)) {
           const cg = ctx.createRadialGradient(
             p.dx - p.r * 0.3,
@@ -722,7 +473,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       const flyer = flyerRef.current;
 
       if (!gameOverRef.current && !flyer.falling) {
-        ensureFlyingAudio();
+        utils.setLoopSound('md-udta.mp3', 0.45);
         if (frameCountRef.current % 15 === 0) {
           scoreRef.current += 1;
           setScore(scoreRef.current);
@@ -736,6 +487,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         flyer.handSwing = Math.sin(frameCountRef.current * 0.08) * 2 + dx * 0.12;
         flyer.legSwing = Math.sin(frameCountRef.current * 0.12) * 4 + dx * 0.2;
       } else if (flyer.falling) {
+        utils.setLoopSound(null);
         flyer.vy += 0.42;
         flyer.y += flyer.vy;
         flyer.rotation += 0.08;
@@ -746,7 +498,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
 
       const activeBalloons = balloonsRef.current.filter((b) => !b.popped);
 
-      // Compute exact world positions of flyer's left & right hands holding the strings
       const cosR = Math.cos(flyer.rotation);
       const sinR = Math.sin(flyer.rotation);
       const toFlyerWorld = (lx: number, ly: number) => ({
@@ -760,10 +511,8 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       const rightHandWorld = toFlyerWorld(rightHandLocal.x, rightHandLocal.y);
 
       const getBalloonPos = (b: Balloon) => {
-        const swayX =
-          Math.sin(frameCountRef.current * b.swaySpeed + b.swayPhase) * 5;
-        const bobY =
-          Math.cos(frameCountRef.current * b.swaySpeed * 0.7 + b.swayPhase) * 3;
+        const swayX = Math.sin(frameCountRef.current * b.swaySpeed + b.swayPhase) * 5;
+        const bobY = Math.cos(frameCountRef.current * b.swaySpeed * 0.7 + b.swayPhase) * 3;
         return {
           x: flyer.x + b.offsetX + swayX,
           y: flyer.y + b.offsetY + bobY,
@@ -803,8 +552,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
             throwCooldown: 0,
           });
 
-          // Trigger villain voice on arrival into screen (switches if opposite villain is speaking)
-          playVillainVoice(type);
+          playVillainVoice(type, utils.playSound);
 
           spawnTimerRef.current = Math.max(
             52,
@@ -839,7 +587,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
             !gameOverRef.current
           ) {
             v.soundPlayed = true;
-            playVillainVoice(v.type);
+            playVillainVoice(v.type, utils.playSound);
             addFloatingText(
               v.type === 'SHAKA' ? 'SHAKA!' : 'RAKA!',
               v.x,
@@ -953,18 +701,11 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
               pin.active = false;
               shakeRef.current = 9;
 
-              // Play hit sound when mace bullet hits a balloon
-              playHitSound();
+              utils.playSound('md-bkl.mp3', 0.9);
 
               createParticles(pos.x, pos.y, b.color, 18, 'fragment');
               createParticles(pos.x, pos.y, b.highlight, 8, 'spark');
-              createParticles(
-                pos.x,
-                pos.y,
-                'rgba(200,200,200,0.6)',
-                5,
-                'smoke'
-              );
+              createParticles(pos.x, pos.y, 'rgba(200,200,200,0.6)', 5, 'smoke');
 
               const remainingCount = balloonsRef.current.filter(
                 (i) => !i.popped
@@ -977,8 +718,8 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
               if (remainingCount === 0) {
                 flyer.falling = true;
                 flyer.vy = 1.5;
-                stopAllLoopAndVillainAudio();
-                playSoundRef.current('md-bhujyam.mp3', 0.9);
+                utils.setLoopSound(null);
+                utils.playSound('md-bhujyam.mp3', 0.9);
                 addFloatingText(
                   'ALL BALLOONS GONE!',
                   flyer.x,
@@ -1020,7 +761,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
                   y: (leftHandWorld.y + rightHandWorld.y) / 2,
                 };
 
-          // String shadow
           ctx.strokeStyle = 'rgba(0,0,0,0.22)';
           ctx.lineWidth = 2.2;
           ctx.beginPath();
@@ -1033,7 +773,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           );
           ctx.stroke();
 
-          // Realistic string (soft white with subtle sag)
           ctx.strokeStyle = 'rgba(245, 248, 252, 0.92)';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
@@ -1046,7 +785,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           );
           ctx.stroke();
 
-          // Balloon neck / knot (realistic tied rubber)
           ctx.fillStyle = b.shadow;
           ctx.beginPath();
           ctx.moveTo(bx - 4.5, by + 31);
@@ -1055,7 +793,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           ctx.closePath();
           ctx.fill();
 
-          // Balloon body with 3D realistic shading
           const balloonGrad = ctx.createRadialGradient(
             bx - 9,
             by - 13,
@@ -1073,7 +810,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           ctx.ellipse(bx, by, 22, 28, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Rim light (right edge)
           const rim = ctx.createLinearGradient(bx + 4, by - 24, bx + 24, by + 20);
           rim.addColorStop(0, 'rgba(255,255,255,0)');
           rim.addColorStop(0.65, 'rgba(255,255,255,0.16)');
@@ -1083,14 +819,12 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           ctx.ellipse(bx, by, 22, 28, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Subtle inner edge sheen
           ctx.strokeStyle = 'rgba(255,255,255,0.30)';
           ctx.lineWidth = 1.4;
           ctx.beginPath();
           ctx.ellipse(bx - 1, by - 2, 19, 25, 0, Math.PI * 0.86, Math.PI * 1.72);
           ctx.stroke();
 
-          // Main specular highlight (glossy)
           const spec = ctx.createRadialGradient(
             bx - 9,
             by - 13,
@@ -1107,13 +841,11 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           ctx.ellipse(bx - 9, by - 13, 6.5, 9.5, -0.4, 0, Math.PI * 2);
           ctx.fill();
 
-          // Secondary small highlight
           ctx.fillStyle = 'rgba(255,255,255,0.55)';
           ctx.beginPath();
           ctx.ellipse(bx - 5, by - 8, 2.4, 3.8, -0.4, 0, Math.PI * 2);
           ctx.fill();
 
-          // Bottom bounce light
           ctx.fillStyle = 'rgba(255,255,255,0.10)';
           ctx.beginPath();
           ctx.ellipse(bx + 4, by + 18, 10, 5, 0.2, 0, Math.PI * 2);
@@ -1129,7 +861,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       const legSwing = flyer.legSwing;
       const handSwing = flyer.handSwing;
 
-      // Legs with realistic shading
       ctx.lineCap = 'round';
       ctx.strokeStyle = '#0b1220';
       ctx.lineWidth = 8;
@@ -1184,7 +915,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       drawShoe(-8 + legSwing, 30, true);
       drawShoe(8 - legSwing, 30, false);
 
-      // Torso with fabric-like shading
       const torsoGrad = ctx.createLinearGradient(-15, -20, 15, 16);
       torsoGrad.addColorStop(0, '#fdba74');
       torsoGrad.addColorStop(0.35, '#fb923c');
@@ -1198,7 +928,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
-      // Torso highlight
       const torsoHi = ctx.createLinearGradient(-14, -18, -4, -2);
       torsoHi.addColorStop(0, 'rgba(255,255,255,0.32)');
       torsoHi.addColorStop(1, 'rgba(255,255,255,0)');
@@ -1207,7 +936,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       ctx.roundRect(-13, -17, 12, 18, 7);
       ctx.fill();
 
-      // Belt
       ctx.fillStyle = '#431407';
       ctx.beginPath();
       ctx.roundRect(-14, 6, 28, 4.5, 1.5);
@@ -1217,7 +945,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       ctx.roundRect(-3, 6.5, 6, 3.5, 1);
       ctx.fill();
 
-      // Draw arms + gripping hands holding balloon strings
       const drawArmAndGrippingHand = (
         shoulderX: number,
         shoulderY: number,
@@ -1265,7 +992,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           ctx.stroke();
         }
 
-        // Realistic hand shading
         const handGrad = ctx.createRadialGradient(
           handX - 2.5,
           handY - 2.5,
@@ -1367,13 +1093,17 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         );
       }
 
-      // Flyer Head
-      drawFaceSprite(imgFlyerRef.current, 0, -34, 46, '#fed7aa');
+      utils.drawFaceSprite(
+        ctx,
+        flyer.falling ? 'md-angry.png' : 'md-smile.png',
+        0,
+        -34,
+        46
+      );
       ctx.restore();
 
       // ==================== 8. DRAW MACE BULLETS (PROJECTILES) ====================
       for (const pin of pinsRef.current) {
-        // Realistic motion trail with fading smoke puffs
         for (let i = 0; i < pin.trail.length; i++) {
           const t = pin.trail[i];
           const prog = i / pin.trail.length;
@@ -1386,7 +1116,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           ctx.arc(t.x, t.y, 2.5 + prog * 3.5, 0, Math.PI * 2);
           ctx.fill();
 
-          // smoky inner trail
           ctx.fillStyle = `rgba(40, 40, 40, ${t.alpha * 0.22})`;
           ctx.beginPath();
           ctx.arc(t.x, t.y, 1.8 + prog * 2.2, 0, Math.PI * 2);
@@ -1397,14 +1126,11 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.translate(pin.x, pin.y);
         ctx.rotate(pin.rotation);
 
-        // --- MACE BALL (spiked flail head) ---
-        // Shadow under head
         ctx.fillStyle = 'rgba(0,0,0,0.28)';
         ctx.beginPath();
         ctx.arc(2, 3, 9, 0, Math.PI * 2);
         ctx.fill();
 
-        // Spikes radiating from the mace ball
         const spikeCount = 10;
         for (let s = 0; s < spikeCount; s++) {
           const ang = (s / spikeCount) * Math.PI * 2 + frameCountRef.current * 0.08;
@@ -1439,7 +1165,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           ctx.stroke();
         }
 
-        // Mace ball core (dark metal sphere with specular highlight)
         const ballGrad = ctx.createRadialGradient(-2.5, -2.5, 1, 0, 0, 9);
         if (pin.type === 'SHAKA') {
           ballGrad.addColorStop(0, '#94a3b8');
@@ -1458,13 +1183,11 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.lineWidth = 1;
         ctx.stroke();
 
-        // Glossy specular dot
         ctx.fillStyle = 'rgba(255,255,255,0.85)';
         ctx.beginPath();
         ctx.ellipse(-2.6, -2.8, 2.2, 2.8, -0.4, 0, Math.PI * 2);
         ctx.fill();
 
-        // Red hot core when matching villain accent
         ctx.fillStyle =
           pin.type === 'SHAKA'
             ? 'rgba(239, 68, 68, 0.85)'
@@ -1477,7 +1200,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.arc(0.5, 0.5, 1, 0, Math.PI * 2);
         ctx.fill();
 
-        // Short chain link behind ball (mace handle feel)
         ctx.strokeStyle =
           pin.type === 'SHAKA'
             ? 'rgba(100, 116, 139, 0.9)'
@@ -1492,7 +1214,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.arc(-14, 0, 2, 0, Math.PI * 2);
         ctx.fill();
 
-        // Small motion streak
         ctx.strokeStyle = 'rgba(255,255,255,0.35)';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
@@ -1503,7 +1224,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.restore();
       }
 
-      // ==================== 9. DRAW VILLAINS FLYING ON JHAADU (REALISTIC) ====================
+      // ==================== 9. DRAW VILLAINS FLYING ON JHAADU ====================
       for (const v of villainsRef.current) {
         const dir = v.vx >= 0 ? 1 : -1;
 
@@ -1536,12 +1257,10 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.save();
         ctx.rotate(broomTilt);
 
-        // --- JHAADU (FLYING BROOMSTICK) REALISTIC ---
         const broomY = 14;
         const stickStartX = -dir * 34;
         const stickEndX = dir * 36;
 
-        // Broomstick cast shadow
         ctx.strokeStyle = 'rgba(0,0,0,0.22)';
         ctx.lineWidth = 6.5;
         ctx.lineCap = 'round';
@@ -1550,7 +1269,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.lineTo(stickEndX + 2, broomY + 1);
         ctx.stroke();
 
-        // Wooden pole with realistic grain
         const woodGrad = ctx.createLinearGradient(0, broomY - 3.5, 0, broomY + 3.5);
         woodGrad.addColorStop(0, '#d97706');
         woodGrad.addColorStop(0.3, '#b45309');
@@ -1563,7 +1281,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.lineTo(stickEndX, broomY - 2);
         ctx.stroke();
 
-        // Wood highlight
         ctx.strokeStyle = 'rgba(253, 186, 116, 0.45)';
         ctx.lineWidth = 1.3;
         ctx.beginPath();
@@ -1571,7 +1288,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.lineTo(stickEndX - dir * 3, broomY - 3.4);
         ctx.stroke();
 
-        // Bristles with layered realistic shading
         const bristleBaseX = -dir * 30;
         const bristleTipX = -dir * 66;
         const bristleFlutter = Math.sin(v.wingPhase) * 2.2;
@@ -1605,7 +1321,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.closePath();
         ctx.fill();
 
-        // Individual straw strands with finer detail
         ctx.strokeStyle = 'rgba(113, 63, 18, 0.9)';
         ctx.lineWidth = 0.9;
         for (let s = -7; s <= 7; s += 2.5) {
@@ -1617,7 +1332,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           );
           ctx.stroke();
         }
-        // Straw highlights
         ctx.strokeStyle = 'rgba(254, 240, 138, 0.7)';
         ctx.lineWidth = 0.7;
         for (let s = -5; s <= 5; s += 5) {
@@ -1627,7 +1341,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           ctx.stroke();
         }
 
-        // Red twine binding
         ctx.fillStyle = '#b91c1c';
         ctx.fillRect(
           Math.min(bristleBaseX, bristleBaseX - dir * 7),
@@ -1654,7 +1367,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
 
         ctx.restore();
 
-        // --- VILLAIN BODY SITTING ON JHAADU (REALISTIC SHADING) ---
         const capeFlap = Math.sin(v.wingPhase) * 7;
         const capeGrad = ctx.createLinearGradient(-dir * 10, -15, -dir * 38, 12);
         if (v.type === 'SHAKA') {
@@ -1679,7 +1391,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.closePath();
         ctx.fill();
 
-        // Torso
         const bodyGrad = ctx.createLinearGradient(-12, -14, 12, 12);
         if (v.type === 'SHAKA') {
           bodyGrad.addColorStop(0, '#4b5563');
@@ -1698,7 +1409,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.lineWidth = 1;
         ctx.stroke();
 
-        // Chest highlight
         const chestHi = ctx.createLinearGradient(-12, -14, -2, -2);
         chestHi.addColorStop(0, 'rgba(255,255,255,0.22)');
         chestHi.addColorStop(1, 'rgba(255,255,255,0)');
@@ -1707,7 +1417,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.roundRect(-11, -13, 10, 14, 5);
         ctx.fill();
 
-        // Leg
         ctx.strokeStyle = '#0b1220';
         ctx.lineWidth = 5.5;
         ctx.lineCap = 'round';
@@ -1717,7 +1426,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.lineTo(dir * 1, 22);
         ctx.stroke();
 
-        // Boot with highlight
         const bootGrad = ctx.createLinearGradient(0, 20, 0, 25);
         bootGrad.addColorStop(0, '#ef4444');
         bootGrad.addColorStop(1, '#7f1d1d');
@@ -1726,7 +1434,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.roundRect(dir > 0 ? -1 : -7, 20, 8, 4.5, 2);
         ctx.fill();
 
-        // Off-hand gripping broomstick
         ctx.strokeStyle = '#9ca3af';
         ctx.lineWidth = 3.8;
         ctx.beginPath();
@@ -1753,18 +1460,15 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.arc(dir * 15, 11, 4, 0, Math.PI * 2);
         ctx.fill();
 
-        // Villain head sprite
-        const sprite =
-          v.type === 'SHAKA' ? imgShakaRef.current : imgRakaRef.current;
-        drawFaceSprite(
-          sprite,
+        utils.drawFaceSprite(
+          ctx,
+          v.type === 'SHAKA' ? 'raga-laugh.png' : 'acp-angry.png',
           0,
           -26,
           44,
           v.type === 'SHAKA' ? '#ef4444' : '#a855f7'
         );
 
-        // Throwing arm
         const holdingPin = v.state === 'approach' || v.state === 'windup';
         const armLen =
           v.state === 'windup'
@@ -1787,7 +1491,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.lineTo(dir * armLen, -9);
         ctx.stroke();
 
-        // Fist
         const fistGrad = ctx.createRadialGradient(
           dir * armLen - 1.5,
           -9.5,
@@ -1812,7 +1515,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.stroke();
 
         if (holdingPin) {
-          // Held mace ball ready to throw (matches the new mace bullet design)
           ctx.fillStyle = 'rgba(0,0,0,0.25)';
           ctx.beginPath();
           ctx.arc(dir * (armLen + 10) + 1, -8 + 1.5, 6.5, 0, Math.PI * 2);
@@ -1823,8 +1525,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
             const cxm = dir * (armLen + 10);
             const baseR = 4.8;
             const tipR = 9.5;
-            ctx.fillStyle =
-              v.type === 'SHAKA' ? '#e2e8f0' : '#ede9fe';
+            ctx.fillStyle = v.type === 'SHAKA' ? '#e2e8f0' : '#ede9fe';
             ctx.beginPath();
             ctx.moveTo(
               cxm + Math.cos(ang - 0.25) * baseR,
@@ -1862,7 +1563,15 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           ctx.fill();
           ctx.fillStyle = 'rgba(255,255,255,0.85)';
           ctx.beginPath();
-          ctx.ellipse(dir * (armLen + 10) - 1.8, -9.5, 1.6, 2, -0.4, 0, Math.PI * 2);
+          ctx.ellipse(
+            dir * (armLen + 10) - 1.8,
+            -9.5,
+            1.6,
+            2,
+            -0.4,
+            0,
+            Math.PI * 2
+          );
           ctx.fill();
         }
 
@@ -1931,18 +1640,13 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         return ft.life > 0;
       });
     },
-    [
-      ensureFlyingAudio,
-      playVillainVoice,
-      stopAllLoopAndVillainAudio,
-      triggerGameOver,
-      playHitSound,
-    ]
+    [playVillainVoice, triggerGameOver]
   );
 
   return (
     <GameShell
-      mediaBase={MEDIA_BASE}
+      preloadAudios={PRELOAD_AUDIOS}
+      preloadImages={PRELOAD_IMAGES}
       score={score}
       initialScore={INITIAL_SCORE}
       health={health}
@@ -1960,10 +1664,13 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       onDimensionsChange={handleDimensionsChange}
       onMuteChange={handleMuteChange}
       renderCanvas={renderCanvas}
-      onPointerMoveCanvas={handlePointerMove}
-      onPointerDownCanvas={handlePointerDown}
+      onPointerMoveCanvas={handlePointerInput}
+      onPointerDownCanvas={handlePointerInput}
       registerSoundPlayer={(fn) => {
         playSoundRef.current = fn;
+      }}
+      registerLoopPlayer={(fn) => {
+        setLoopSoundRef.current = fn;
       }}
       footerHint={
         <>

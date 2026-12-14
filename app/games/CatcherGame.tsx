@@ -2,10 +2,23 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FaExpand } from 'react-icons/fa';
-import GameShell, { Dimensions } from './GameShell';
+import GameShell, { Dimensions, GameUtils, Particle } from './GameShell';
 
-const MEDIA_BASE =
-  'https://raw.githubusercontent.com/abhibhrt/VerseEx-Media/main';
+const PRELOAD_AUDIOS = [
+  'md-bhujyam.mp3',
+  'ran-ga-ma.mp3',
+  'mmta-humba.mp3',
+  'md-waah.mp3',
+  'md-bkl.mp3',
+];
+
+const PRELOAD_IMAGES = [
+  'md-normal.png',
+  'md-smile.png',
+  'md-angry.png',
+  'mmta-normal.png',
+  'loni-normal.png',
+];
 
 const INITIAL_SCORE = 5;
 
@@ -21,15 +34,6 @@ type FallingItem = {
   radius: number;
 };
 
-type Particle = {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  color: string;
-};
-
 type FloatingText = {
   id: number;
   text: string;
@@ -37,6 +41,7 @@ type FloatingText = {
   y: number;
   color: string;
   life: number;
+  maxLife: number;
 };
 
 type CatcherGameProps = {
@@ -51,14 +56,8 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
 
   const playSoundRef = useRef<(fileName: string, volume?: number) => void>(() => {});
 
-  // Face image refs from GitHub
-  const imgCatcherRef = useRef<HTMLImageElement | null>(null);
-  const imgCatcherChocoRef = useRef<HTMLImageElement | null>(null);
-  const imgCatcherBombRef = useRef<HTMLImageElement | null>(null);
-  const imgBomberRef = useRef<HTMLImageElement | null>(null);
-  const imgChocoGirlRef = useRef<HTMLImageElement | null>(null);
-
   // Game state refs
+  const dimsRef = useRef<Dimensions>({ width: 800, height: 500 });
   const playerXRef = useRef(400);
   const targetPlayerXRef = useRef(400);
   const keysRef = useRef({ left: false, right: false });
@@ -96,40 +95,19 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
   const globalThrowCooldownRef = useRef(55);
   const throwCountRef = useRef(0);
 
-  // Preload face images from GitHub
-  useEffect(() => {
-    const loadImg = (fileName: string) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.src = `${MEDIA_BASE}/Images/${fileName}`;
-      return img;
-    };
-
-    imgCatcherRef.current = loadImg('md-normal.png');
-    imgCatcherChocoRef.current = loadImg('md-smile.png');
-    imgCatcherBombRef.current = loadImg('md-angry.png');
-    imgBomberRef.current = loadImg('mmta-normal.png');
-    imgChocoGirlRef.current = loadImg('loni-normal.png');
-  }, []);
-
   // Keyboard Arrow / A-D controls
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
-        keysRef.current.left = true;
+    const setKey = (key: string, pressed: boolean) => {
+      if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
+        keysRef.current.left = pressed;
       }
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
-        keysRef.current.right = true;
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
-        keysRef.current.left = false;
-      }
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
-        keysRef.current.right = false;
+      if (key === 'ArrowRight' || key === 'd' || key === 'D') {
+        keysRef.current.right = pressed;
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => setKey(e.key, true);
+    const onKeyUp = (e: KeyboardEvent) => setKey(e.key, false);
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     return () => {
@@ -139,6 +117,7 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
   }, []);
 
   const handleDimensionsChange = useCallback((dims: Dimensions) => {
+    dimsRef.current = dims;
     playerXRef.current = dims.width / 2;
     targetPlayerXRef.current = dims.width / 2;
   }, []);
@@ -152,7 +131,7 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
   }, []);
 
   const resetGame = useCallback(() => {
-    const width = playerXRef.current * 2 || 800;
+    const { width } = dimsRef.current;
     itemsRef.current = [];
     particlesRef.current = [];
     floatingTextsRef.current = [];
@@ -173,75 +152,36 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
     setGameOver(false);
   }, []);
 
-  const updatePointerTarget = (clientX: number, rect: DOMRect, dims: Dimensions) => {
-    targetPlayerXRef.current = ((clientX - rect.left) / rect.width) * dims.width;
-  };
-
-  const handlePointerMove = useCallback(
-    (e: React.PointerEvent<HTMLCanvasElement>, dims: Dimensions) => {
-      updatePointerTarget(e.clientX, e.currentTarget.getBoundingClientRect(), dims);
-    },
-    []
-  );
-
-  const handlePointerDown = useCallback(
-    (e: React.PointerEvent<HTMLCanvasElement>, dims: Dimensions) => {
-      updatePointerTarget(e.clientX, e.currentTarget.getBoundingClientRect(), dims);
+  const handlePointerInput = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>, dims: Dimensions, utils: GameUtils) => {
+      targetPlayerXRef.current = utils.getLogicalCoords(e, dims).x;
     },
     []
   );
 
   const renderCanvas = useCallback(
-    (ctx: CanvasRenderingContext2D, dims: Dimensions) => {
+    (ctx: CanvasRenderingContext2D, dims: Dimensions, utils: GameUtils) => {
       const { width, height } = dims;
       const roofY = Math.max(98, height * 0.22);
       const groundY = height - 32;
       const basketW = 78;
 
-      const createSplash = (x: number, y: number, color: string, count = 12) => {
-        for (let i = 0; i < count; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          const speed = 1.2 + Math.random() * 4;
-          particlesRef.current.push({
-            x,
-            y,
-            vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed - 1,
-            life: 24,
-            color,
-          });
-        }
-      };
-
-      const drawFaceImage = (
-        img: HTMLImageElement | null,
-        centerX: number,
-        centerY: number,
-        maxSize: number,
-        fallbackColor = '#fed7aa'
+      const addFloatingText = (
+        text: string,
+        x: number,
+        y: number,
+        color: string,
+        life = 28
       ) => {
-        if (img && img.complete && img.naturalWidth > 0) {
-          const aspect = img.naturalWidth / img.naturalHeight;
-          let drawW = maxSize;
-          let drawH = maxSize;
-          if (aspect > 1) {
-            drawH = maxSize / aspect;
-          } else {
-            drawW = maxSize * aspect;
-          }
-          ctx.drawImage(
-            img,
-            centerX - drawW / 2,
-            centerY - drawH / 2,
-            drawW,
-            drawH
-          );
-        } else {
-          ctx.fillStyle = fallbackColor;
-          ctx.beginPath();
-          ctx.arc(centerX, centerY, maxSize * 0.42, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        floatingTextsRef.current.push({
+          id: Math.random(),
+          text,
+          x,
+          y,
+          color,
+          life,
+          maxLife: life,
+        });
       };
 
       const drawGirlOnRoof = (
@@ -385,8 +325,13 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
           }
         }
 
-        const faceImg = isChoco ? imgChocoGirlRef.current : imgBomberRef.current;
-        drawFaceImage(faceImg, 0, -58, 52);
+        utils.drawFaceSprite(
+          ctx,
+          isChoco ? 'loni-normal.png' : 'mmta-normal.png',
+          0,
+          -58,
+          52
+        );
 
         ctx.restore();
       };
@@ -447,14 +392,14 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
         ctx.stroke();
 
         const reaction = catcherReactionRef.current.type;
-        const activeCatcherImg =
+        const activeCatcherKey =
           reaction === 'happy'
-            ? imgCatcherChocoRef.current
+            ? 'md-smile.png'
             : reaction === 'hurt'
-            ? imgCatcherBombRef.current
-            : imgCatcherRef.current;
+            ? 'md-angry.png'
+            : 'md-normal.png';
 
-        drawFaceImage(activeCatcherImg, 0, -70, 58);
+        utils.drawFaceSprite(ctx, activeCatcherKey, 0, -70, 58);
 
         ctx.fillStyle = '#2563eb';
         ctx.beginPath();
@@ -528,7 +473,6 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
       drawScene();
 
       const speedMult = 1 + Math.min(1.2, Math.max(0, scoreRef.current - 5) / 250);
-
       const roofLeft = Math.max(18, width * 0.05) + 32;
       const roofRight = Math.min(width - 18, width * 0.95) - 32;
 
@@ -566,7 +510,7 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
         if (isChocoThrow) {
           chocoGirlRef.current.throwAnim = 18;
           if (shouldPlayThrowSound) {
-            playSoundRef.current('ran-ga-ma.mp3', 0.7);
+            utils.playSound('ran-ga-ma.mp3', 0.7);
           }
           itemsRef.current.push({
             id: Math.random(),
@@ -582,7 +526,7 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
         } else {
           bombGirlRef.current.throwAnim = 18;
           if (shouldPlayThrowSound) {
-            playSoundRef.current('mmta-humba.mp3', 0.7);
+            utils.playSound('mmta-humba.mp3', 0.7);
           }
           itemsRef.current.push({
             id: Math.random(),
@@ -649,34 +593,20 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
 
         if (caughtX && caughtY && !gameOverRef.current) {
           if (item.type === 'choco') {
-            playSoundRef.current('md-waah.mp3', 0.8);
+            utils.playSound('md-waah.mp3', 0.8);
             scoreRef.current += 10;
             setScore(scoreRef.current);
             catcherReactionRef.current = { type: 'happy', timer: 35 };
-            createSplash(item.x, basketTopY, '#facc15', 10);
-            floatingTextsRef.current.push({
-              id: Math.random(),
-              text: '+10',
-              x: item.x,
-              y: basketTopY - 10,
-              color: '#facc15',
-              life: 26,
-            });
+            utils.spawnParticles(particlesRef.current, item.x, basketTopY, '#facc15', 10, 24);
+            addFloatingText('+10', item.x, basketTopY - 10, '#facc15', 26);
           } else {
-            playSoundRef.current('md-bkl.mp3', 0.85);
+            utils.playSound('md-bkl.mp3', 0.85);
             healthRef.current = Math.max(0, healthRef.current - 25);
             setHealth(healthRef.current);
             screenShakeRef.current = 14;
             catcherReactionRef.current = { type: 'hurt', timer: 42 };
-            createSplash(item.x, basketTopY, '#ef4444', 18);
-            floatingTextsRef.current.push({
-              id: Math.random(),
-              text: 'BOOM! -25%',
-              x: item.x,
-              y: basketTopY - 12,
-              color: '#ef4444',
-              life: 30,
-            });
+            utils.spawnParticles(particlesRef.current, item.x, basketTopY, '#ef4444', 18, 24);
+            addFloatingText('BOOM! -25%', item.x, basketTopY - 12, '#ef4444', 30);
 
             if (healthRef.current <= 0) {
               triggerGameOver('bomb');
@@ -689,21 +619,14 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
           if (item.type === 'choco' && !gameOverRef.current) {
             scoreRef.current = Math.max(0, scoreRef.current - 5);
             setScore(scoreRef.current);
-            createSplash(item.x, groundY - 3, '#ec4899', 8);
-            floatingTextsRef.current.push({
-              id: Math.random(),
-              text: 'MISSED! -5',
-              x: item.x,
-              y: groundY - 16,
-              color: '#fb7185',
-              life: 28,
-            });
+            utils.spawnParticles(particlesRef.current, item.x, groundY - 3, '#ec4899', 8, 24);
+            addFloatingText('MISSED! -5', item.x, groundY - 16, '#fb7185', 28);
 
             if (scoreRef.current <= 0) {
               triggerGameOver('score');
             }
           } else {
-            createSplash(item.x, groundY - 3, '#94a3b8', 6);
+            utils.spawnParticles(particlesRef.current, item.x, groundY - 3, '#94a3b8', 6, 24);
           }
           continue;
         }
@@ -755,28 +678,18 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
 
       drawManCatcher(playerXRef.current, groundY, basketW);
 
-      particlesRef.current = particlesRef.current.filter((p) => {
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.12;
-        p.life--;
-
-        ctx.fillStyle = p.color;
-        ctx.globalAlpha = p.life / 24;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-
-        return p.life > 0;
-      });
+      particlesRef.current = utils.updateAndDrawParticles(
+        ctx,
+        particlesRef.current,
+        0.12
+      );
 
       floatingTextsRef.current = floatingTextsRef.current.filter((ft) => {
         ft.y -= 1.1;
         ft.life--;
 
         ctx.fillStyle = ft.color;
-        ctx.globalAlpha = ft.life / 30;
+        ctx.globalAlpha = ft.life / ft.maxLife;
         ctx.font = 'bold 16px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(ft.text, ft.x, ft.y);
@@ -792,7 +705,8 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
 
   return (
     <GameShell
-      mediaBase={MEDIA_BASE}
+      preloadAudios={PRELOAD_AUDIOS}
+      preloadImages={PRELOAD_IMAGES}
       score={score}
       initialScore={INITIAL_SCORE}
       health={health}
@@ -815,8 +729,8 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
       onExit={onExit}
       onDimensionsChange={handleDimensionsChange}
       renderCanvas={renderCanvas}
-      onPointerMoveCanvas={handlePointerMove}
-      onPointerDownCanvas={handlePointerDown}
+      onPointerMoveCanvas={handlePointerInput}
+      onPointerDownCanvas={handlePointerInput}
       registerSoundPlayer={(fn) => {
         playSoundRef.current = fn;
       }}

@@ -2,17 +2,28 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FaExpand } from 'react-icons/fa';
-import GameShell, { Dimensions } from './GameShell';
+import GameShell, {
+  Dimensions,
+  GameUtils,
+  LoopController,
+  Particle,
+} from './GameShell';
 
-const MEDIA_BASE =
-  'https://raw.githubusercontent.com/abhibhrt/VerseEx-Media/main';
+const PRELOAD_AUDIOS = [
+  'amtb-baap.mp3',
+  'acp-selling.mp3',
+  'acp-nikal.mp3',
+  'train-horn.mp3',
+  'ran-hatt.mp3',
+];
+
+const PRELOAD_IMAGES = ['acp-angry.png', 'amtb-pouch.png', 'md-laugh.png'];
 
 const INITIAL_SCORE = 45;
 const MAKE_COST = 5;
 const SELL_REWARD = 10;
 const MAKE_INTERVAL_FRAMES = 45;
 const FRESH_THRESHOLD_FRAMES = 1800; // 30s fresh window
-const EXPIRE_INTERVAL_FRAMES = 60; // kept for freshness bar scaling only
 
 type SamosaItem = {
   id: number;
@@ -39,15 +50,6 @@ type TrainState = {
   windows: PassengerWindow[];
 };
 
-type Particle = {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  color: string;
-};
-
 type FloatingText = {
   id: number;
   text: string;
@@ -61,6 +63,19 @@ type SamosaStationGameProps = {
   onExit: () => void;
 };
 
+const getPlatformBounds = (height: number) => {
+  const trackTopY = Math.max(120, height * 0.54);
+  const trackHeight = Math.max(38, height * 0.085);
+  const platformTopY = trackTopY + trackHeight;
+  return {
+    trackTopY,
+    trackHeight,
+    platformTopY,
+    minSellerY: platformTopY + 40,
+    maxSellerY: height - 16,
+  };
+};
+
 export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
   const [score, setScore] = useState(INITIAL_SCORE);
   const [health, setHealth] = useState(100);
@@ -68,19 +83,7 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
   const [gameOverReason, setGameOverReason] = useState<'health' | 'bankrupt'>('health');
 
   const playSoundRef = useRef<(fileName: string, volume?: number) => void>(() => {});
-  const isMutedRef = useRef(false);
-
-  const loopAudioRef = useRef<{
-    mode: 'NONE' | 'MAKING' | 'SELLING';
-    audio: HTMLAudioElement | null;
-  }>({
-    mode: 'NONE',
-    audio: null,
-  });
-
-  const imgSellerRef = useRef<HTMLImageElement | null>(null);
-  const imgMakerRef = useRef<HTMLImageElement | null>(null);
-  const imgLocoRef = useRef<HTMLImageElement | null>(null);
+  const setLoopSoundRef = useRef<LoopController>(() => {});
 
   const dimsRef = useRef<Dimensions>({ width: 800, height: 500 });
   const sellerRef = useRef({ x: 75, y: 420 });
@@ -113,75 +116,6 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
   const gameOverRef = useRef(false);
   const frameCountRef = useRef(0);
 
-  const stopLoopAudio = useCallback(() => {
-    if (loopAudioRef.current.audio) {
-      try {
-        loopAudioRef.current.audio.pause();
-        loopAudioRef.current.audio.currentTime = 0;
-      } catch {
-        // Ignore
-      }
-    }
-    loopAudioRef.current = { mode: 'NONE', audio: null };
-  }, []);
-
-  const syncZoneLoopAudio = useCallback(
-    (desiredMode: 'NONE' | 'MAKING' | 'SELLING') => {
-      if (isMutedRef.current || gameOverRef.current || desiredMode === 'NONE') {
-        if (loopAudioRef.current.mode !== 'NONE') {
-          stopLoopAudio();
-        }
-        return;
-      }
-
-      if (loopAudioRef.current.mode === desiredMode && loopAudioRef.current.audio) {
-        if (loopAudioRef.current.audio.paused) {
-          loopAudioRef.current.audio.play().catch(() => {});
-        }
-        return;
-      }
-
-      stopLoopAudio();
-      const fileName = desiredMode === 'MAKING' ? 'amtb-baap.mp3' : 'acp-selling.mp3';
-      try {
-        const audio = new Audio(`${MEDIA_BASE}/${fileName}`);
-        audio.loop = true;
-        audio.volume = desiredMode === 'MAKING' ? 0.65 : 0.7;
-        loopAudioRef.current = { mode: desiredMode, audio };
-        audio.play().catch(() => {});
-      } catch (err) {
-        console.error('Loop audio playback failed:', err);
-      }
-    },
-    [stopLoopAudio]
-  );
-
-  const handleMuteChange = useCallback((muted: boolean) => {
-    isMutedRef.current = muted;
-    if (muted && loopAudioRef.current.audio) {
-      loopAudioRef.current.audio.pause();
-    } else if (!muted && loopAudioRef.current.audio && !gameOverRef.current) {
-      loopAudioRef.current.audio.play().catch(() => {});
-    }
-  }, []);
-
-  useEffect(() => {
-    const loadImg = (fileName: string) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.src = `${MEDIA_BASE}/Images/${fileName}`;
-      return img;
-    };
-
-    imgSellerRef.current = loadImg('acp-angry.png');
-    imgMakerRef.current = loadImg('amtb-pouch.png');
-    imgLocoRef.current = loadImg('md-laugh.png');
-
-    return () => {
-      stopLoopAudio();
-    };
-  }, [stopLoopAudio]);
-
   const addFloatingText = (text: string, x: number, y: number, color: string) => {
     floatingTextsRef.current.push({
       id: Math.random(),
@@ -193,41 +127,19 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
     });
   };
 
-  const createParticles = (x: number, y: number, color: string, count = 10) => {
-    for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const speed = 1 + Math.random() * 3.5;
-      particlesRef.current.push({
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 1,
-        life: 24,
-        color,
-      });
-    }
-  };
-
-  const triggerGameOver = useCallback(
-    (reason: 'health' | 'bankrupt') => {
-      if (gameOverRef.current) return;
-      gameOverRef.current = true;
-      stopLoopAudio();
-      playSoundRef.current('acp-nikal.mp3', 0.85);
-      setGameOverReason(reason);
-      setGameOver(true);
-    },
-    [stopLoopAudio]
-  );
+  const triggerGameOver = useCallback((reason: 'health' | 'bankrupt') => {
+    if (gameOverRef.current) return;
+    gameOverRef.current = true;
+    setLoopSoundRef.current(null);
+    playSoundRef.current('acp-nikal.mp3', 0.85);
+    setGameOverReason(reason);
+    setGameOver(true);
+  }, []);
 
   const resetGame = useCallback(() => {
-    stopLoopAudio();
+    setLoopSoundRef.current(null);
     const { width, height } = dimsRef.current;
-    const trackTopY = Math.max(120, height * 0.24);
-    const trackHeight = Math.max(38, height * 0.085);
-    const platformTopY = trackTopY + trackHeight;
-    const minSellerY = platformTopY + 40;
-    const maxSellerY = height - 16;
+    const { minSellerY, maxSellerY } = getPlatformBounds(height);
     const startX = Math.min(72, width * 0.11);
     const startY = Math.min(maxSellerY, Math.max(minSellerY, height - 42));
 
@@ -263,15 +175,11 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
     setScore(INITIAL_SCORE);
     setHealth(100);
     setGameOver(false);
-  }, [stopLoopAudio]);
+  }, []);
 
   const handleDimensionsChange = useCallback((dims: Dimensions) => {
     dimsRef.current = dims;
-    const trackTopY = Math.max(120, dims.height * 0.24);
-    const trackHeight = Math.max(38, dims.height * 0.085);
-    const platformTopY = trackTopY + trackHeight;
-    const minSellerY = platformTopY + 40;
-    const maxSellerY = dims.height - 16;
+    const { minSellerY, maxSellerY } = getPlatformBounds(dims.height);
 
     const clampedX = Math.max(28, Math.min(dims.width - 28, sellerRef.current.x));
     const clampedY = Math.max(minSellerY, Math.min(maxSellerY, sellerRef.current.y));
@@ -280,74 +188,37 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
     targetRef.current = { x: clampedX, y: clampedY };
   }, []);
 
-  const applyCursorTarget = useCallback(
-    (clientX: number, clientY: number, rect: DOMRect, dims: Dimensions) => {
+  const handlePointerInput = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>, dims: Dimensions, utils: GameUtils) => {
       if (gameOverRef.current) return;
-      const trackTopY = Math.max(120, dims.height * 0.24);
-      const trackHeight = Math.max(38, dims.height * 0.085);
-      const platformTopY = trackTopY + trackHeight;
-      const minSellerY = platformTopY + 40;
-      const maxSellerY = dims.height - 16;
-
-      const lx = ((clientX - rect.left) / rect.width) * dims.width;
-      const ly = ((clientY - rect.top) / rect.height) * dims.height;
+      const { minSellerY, maxSellerY } = getPlatformBounds(dims.height);
+      const { x, y } = utils.getLogicalCoords(e, dims);
 
       targetRef.current = {
-        x: Math.max(28, Math.min(dims.width - 28, lx)),
-        y: Math.max(minSellerY, Math.min(maxSellerY, ly)),
+        x: Math.max(28, Math.min(dims.width - 28, x)),
+        y: Math.max(minSellerY, Math.min(maxSellerY, y)),
       };
     },
     []
   );
 
-  const handlePointerMove = useCallback(
-    (e: React.PointerEvent<HTMLCanvasElement>, dims: Dimensions) => {
-      applyCursorTarget(
-        e.clientX,
-        e.clientY,
-        e.currentTarget.getBoundingClientRect(),
-        dims
-      );
-    },
-    [applyCursorTarget]
-  );
-
-  const handlePointerDown = useCallback(
-    (e: React.PointerEvent<HTMLCanvasElement>, dims: Dimensions) => {
-      applyCursorTarget(
-        e.clientX,
-        e.clientY,
-        e.currentTarget.getBoundingClientRect(),
-        dims
-      );
-    },
-    [applyCursorTarget]
-  );
-
   useEffect(() => {
     const keys = { left: false, right: false, up: false, down: false };
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = true;
-      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = true;
+    const setKey = (key: string, pressed: boolean) => {
+      if (key === 'ArrowLeft' || key === 'a' || key === 'A') keys.left = pressed;
+      if (key === 'ArrowRight' || key === 'd' || key === 'D') keys.right = pressed;
+      if (key === 'ArrowUp' || key === 'w' || key === 'W') keys.up = pressed;
+      if (key === 'ArrowDown' || key === 's' || key === 'S') keys.down = pressed;
     };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = false;
-      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = false;
-    };
+
+    const onKeyDown = (e: KeyboardEvent) => setKey(e.key, true);
+    const onKeyUp = (e: KeyboardEvent) => setKey(e.key, false);
 
     const interval = setInterval(() => {
       if (gameOverRef.current) return;
       const { width, height } = dimsRef.current;
-      const trackTopY = Math.max(120, height * 0.24);
-      const trackHeight = Math.max(38, height * 0.085);
-      const platformTopY = trackTopY + trackHeight;
-      const minSellerY = platformTopY + 40;
-      const maxSellerY = height - 16;
+      const { minSellerY, maxSellerY } = getPlatformBounds(height);
       const step = 9;
 
       if (keys.left) targetRef.current.x = Math.max(28, targetRef.current.x - step);
@@ -369,52 +240,23 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
   }, []);
 
   const renderCanvas = useCallback(
-    (ctx: CanvasRenderingContext2D, dims: Dimensions) => {
+    (ctx: CanvasRenderingContext2D, dims: Dimensions, utils: GameUtils) => {
       const { width, height } = dims;
       frameCountRef.current++;
 
-      const trackTopY = Math.max(120, height * 0.54);
-      const trackHeight = Math.max(38, height * 0.085);
-      const platformTopY = trackTopY + trackHeight;
-      const minSellerY = platformTopY + 40;
-      const maxSellerY = height - 16;
+      const {
+        trackTopY,
+        trackHeight,
+        platformTopY,
+        minSellerY,
+        maxSellerY,
+      } = getPlatformBounds(height);
 
       const stallW = Math.max(118, Math.min(156, width * 0.2));
       const stallH = 96;
       const stallBottomY = Math.min(maxSellerY + 30, platformTopY + 170);
       const stallTopY = stallBottomY - stallH;
       const stallX = 10;
-
-      const drawFaceSprite = (
-        img: HTMLImageElement | null,
-        centerX: number,
-        centerY: number,
-        maxSize: number,
-        fallbackColor: string
-      ) => {
-        if (img && img.complete && img.naturalWidth > 0) {
-          const aspect = img.naturalWidth / img.naturalHeight;
-          let drawW = maxSize;
-          let drawH = maxSize;
-          if (aspect > 1) {
-            drawH = maxSize / aspect;
-          } else {
-            drawW = maxSize * aspect;
-          }
-          ctx.drawImage(
-            img,
-            centerX - drawW / 2,
-            centerY - drawH / 2,
-            drawW,
-            drawH
-          );
-        } else {
-          ctx.fillStyle = fallbackColor;
-          ctx.beginPath();
-          ctx.arc(centerX, centerY, maxSize * 0.36, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      };
 
       // ==================== 1. STATION SCENERY ====================
       const skyGrad = ctx.createLinearGradient(0, 0, 0, trackTopY);
@@ -465,7 +307,14 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
       for (let lx = 90; lx < width; lx += 168) {
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(lx, canopyY + 27, 2, 14);
-        const lampGlow = ctx.createRadialGradient(lx + 1, canopyY + 44, 1, lx + 1, canopyY + 44, 16);
+        const lampGlow = ctx.createRadialGradient(
+          lx + 1,
+          canopyY + 44,
+          1,
+          lx + 1,
+          canopyY + 44,
+          16
+        );
         lampGlow.addColorStop(0, 'rgba(253,224,71,0.55)');
         lampGlow.addColorStop(1, 'rgba(253,224,71,0)');
         ctx.fillStyle = lampGlow;
@@ -553,17 +402,14 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
       // ==================== 4. TRAIN ====================
       const coachCount = 6;
       const sideMargin = 6;
-      const fullTrainWidth = width - sideMargin * 2;
-      const engineW = fullTrainWidth * 0.16;
-      const coachW = (fullTrainWidth - engineW) / coachCount;
-      const totalTrainW = fullTrainWidth;
+      const totalTrainW = width - sideMargin * 2;
+      const engineW = totalTrainW * 0.16;
+      const coachW = (totalTrainW - engineW) / coachCount;
       const trainH = Math.max(64, Math.min(88, height * 0.16));
       const trainTop = platformTopY - trainH + 6;
 
       const train = trainRef.current;
-      if (train.locoLaughTimer > 0) {
-        train.locoLaughTimer--;
-      }
+      if (train.locoLaughTimer > 0) train.locoLaughTimer--;
 
       if (train.phase === 'NONE') {
         nextTrainCooldownRef.current--;
@@ -611,7 +457,7 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
             locoLaughTimer: 80,
             windows,
           };
-          playSoundRef.current('train-horn.mp3', 0.75);
+          utils.playSound('train-horn.mp3', 0.75);
         }
       } else if (train.phase === 'APPROACHING') {
         const speed =
@@ -691,8 +537,7 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
 
         for (let c = 0; c < coachCount; c++) {
           const cLeft = trainLeft + c * coachW;
-          const isAlt = c % 2 === 1;
-          ctx.fillStyle = isAlt ? '#1d4ed8' : '#1e3a8a';
+          ctx.fillStyle = c % 2 === 1 ? '#1d4ed8' : '#1e3a8a';
           ctx.beginPath();
           ctx.roundRect(cLeft + 1, trainTop, coachW - 3, trainH, [8, 6, 3, 3]);
           ctx.fill();
@@ -725,10 +570,9 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
             ctx.fill();
 
             const bubbleY = trainTop - 34;
-            const bubbleR = 15;
             ctx.fillStyle = '#ffffff';
             ctx.beginPath();
-            ctx.arc(winX + winW / 2, bubbleY, bubbleR, 0, Math.PI * 2);
+            ctx.arc(winX + winW / 2, bubbleY, 15, 0, Math.PI * 2);
             ctx.fill();
             ctx.strokeStyle = '#0f172a';
             ctx.lineWidth = 1.8;
@@ -773,8 +617,9 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
 
         const laughBob =
           train.locoLaughTimer > 0 ? Math.sin(frameCountRef.current * 0.7) * 3 : 0;
-        drawFaceSprite(
-          imgLocoRef.current,
+        utils.drawFaceSprite(
+          ctx,
+          'md-laugh.png',
           cabWinX + cabWinW / 2,
           cabWinY + cabWinH / 2 - 1 + laughBob,
           cabWinH * 1.35,
@@ -790,7 +635,14 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
 
         const headlightX = engLeft + engineW - 6;
         const headlightY = trainTop + trainH * 0.6;
-        const hGlow = ctx.createRadialGradient(headlightX, headlightY, 1, headlightX, headlightY, 22);
+        const hGlow = ctx.createRadialGradient(
+          headlightX,
+          headlightY,
+          1,
+          headlightX,
+          headlightY,
+          22
+        );
         hGlow.addColorStop(0, 'rgba(254,240,138,0.9)');
         hGlow.addColorStop(1, 'rgba(254,240,138,0)');
         ctx.fillStyle = hGlow;
@@ -836,7 +688,7 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
       ctx.roundRect(makerX - 11, makerFeetY - 34, 22, 22, 4);
       ctx.fill();
 
-      drawFaceSprite(imgMakerRef.current, makerX, makerFeetY - 48, 36, '#fed7aa');
+      utils.drawFaceSprite(ctx, 'amtb-pouch.png', makerX, makerFeetY - 48, 36);
 
       ctx.fillStyle = '#78350f';
       ctx.beginPath();
@@ -875,7 +727,7 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
       ctx.beginPath();
       ctx.roundRect(makerX - 10, stallBottomY - 46, 20, 18, 4);
       ctx.fill();
-      drawFaceSprite(imgMakerRef.current, makerX, stallBottomY - 58, 34, '#fed7aa');
+      utils.drawFaceSprite(ctx, 'amtb-pouch.png', makerX, stallBottomY - 58, 34);
 
       const awningH = 18;
       const awningY = stallTopY - awningH;
@@ -922,7 +774,10 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
         sellerRef.current.y <= stallBottomY + 18;
 
       if (!gameOverRef.current) {
-        syncZoneLoopAudio(isInsideStall ? 'MAKING' : 'SELLING');
+        utils.setLoopSound(
+          isInsideStall ? 'amtb-baap.mp3' : 'acp-selling.mp3',
+          isInsideStall ? 0.65 : 0.7
+        );
       }
 
       if (!gameOverRef.current && isInsideStall) {
@@ -932,10 +787,7 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
           if (scoreRef.current >= MAKE_COST) {
             scoreRef.current -= MAKE_COST;
             setScore(scoreRef.current);
-            samosasRef.current.push({
-              id: Math.random(),
-              age: 0,
-            });
+            samosasRef.current.push({ id: Math.random(), age: 0 });
             addFloatingText(
               `+1 Samosa (-${MAKE_COST}pt)`,
               sellerRef.current.x,
@@ -955,16 +807,14 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
         stallMakeTimerRef.current = 0;
       }
 
-      for (const s of samosasRef.current) {
-        s.age++;
-      }
+      for (const s of samosasRef.current) s.age++;
       const beforeExpireCount = samosasRef.current.length;
       samosasRef.current = samosasRef.current.filter(
         (s) => s.age < FRESH_THRESHOLD_FRAMES
       );
       const silentlyExpired = beforeExpireCount - samosasRef.current.length;
       if (silentlyExpired > 0) {
-        playSoundRef.current('ran-hatt.mp3', 0.5);
+        utils.playSound('ran-hatt.mp3', 0.5);
         addFloatingText(
           `${silentlyExpired} samosa expired`,
           sellerRef.current.x,
@@ -992,11 +842,13 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
               win.served += 1;
               scoreRef.current += SELL_REWARD;
               setScore(scoreRef.current);
-              createParticles(
+              utils.spawnParticles(
+                particlesRef.current,
                 sellerRef.current.x,
                 sellerRef.current.y - 35,
                 '#facc15',
-                8
+                8,
+                24
               );
               addFloatingText(
                 `+${SELL_REWARD} SOLD!`,
@@ -1052,7 +904,7 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
       ctx.lineTo(16, -24);
       ctx.stroke();
 
-      drawFaceSprite(imgSellerRef.current, 0, -52, 40, '#fed7aa');
+      utils.drawFaceSprite(ctx, 'acp-angry.png', 0, -52, 40);
 
       ctx.fillStyle = '#d97706';
       ctx.fillRect(-17, -25, 34, 8);
@@ -1090,21 +942,11 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
       ctx.restore();
 
       // ==================== 8. PARTICLES & TEXT ====================
-      particlesRef.current = particlesRef.current.filter((p) => {
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.12;
-        p.life--;
-
-        ctx.fillStyle = p.color;
-        ctx.globalAlpha = p.life / 24;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-
-        return p.life > 0;
-      });
+      particlesRef.current = utils.updateAndDrawParticles(
+        ctx,
+        particlesRef.current,
+        0.12
+      );
 
       floatingTextsRef.current = floatingTextsRef.current.filter((ft) => {
         ft.y -= 1.0;
@@ -1120,20 +962,19 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
         return ft.life > 0;
       });
     },
-    [syncZoneLoopAudio, triggerGameOver]
+    [triggerGameOver]
   );
 
   return (
     <GameShell
-      mediaBase={MEDIA_BASE}
+      preloadAudios={PRELOAD_AUDIOS}
+      preloadImages={PRELOAD_IMAGES}
       score={score}
       initialScore={INITIAL_SCORE}
       health={health}
       gameOver={gameOver}
       gameOverTitle={
-        gameOverReason === 'bankrupt'
-          ? 'Out of Points!'
-          : 'Station Shift Over!'
+        gameOverReason === 'bankrupt' ? 'Out of Points!' : 'Station Shift Over!'
       }
       gameOverMessage={
         gameOverReason === 'bankrupt' ? (
@@ -1152,12 +993,14 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
       onReset={resetGame}
       onExit={onExit}
       onDimensionsChange={handleDimensionsChange}
-      onMuteChange={handleMuteChange}
       renderCanvas={renderCanvas}
-      onPointerMoveCanvas={handlePointerMove}
-      onPointerDownCanvas={handlePointerDown}
+      onPointerMoveCanvas={handlePointerInput}
+      onPointerDownCanvas={handlePointerInput}
       registerSoundPlayer={(fn) => {
         playSoundRef.current = fn;
+      }}
+      registerLoopPlayer={(fn) => {
+        setLoopSoundRef.current = fn;
       }}
       footerHint={
         <>
