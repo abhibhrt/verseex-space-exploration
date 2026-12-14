@@ -103,6 +103,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
 
   const preloadedSakaRef = useRef<HTMLAudioElement | null>(null);
   const preloadedRakaRef = useRef<HTMLAudioElement | null>(null);
+  const preloadedHitRef = useRef<HTMLAudioElement | null>(null);
 
   const imgFlyerRef = useRef<HTMLImageElement | null>(null);
   const imgShakaRef = useRef<HTMLImageElement | null>(null);
@@ -227,7 +228,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         stopVillainAudio();
       }
 
-      const fileName = type === 'SHAKA' ? 'saka.mp3' : 'raka.mp3';
+      const fileName = type === 'SHAKA' ? 'acp-mc.mp3' : 'raga-aalu.mp3';
       const baseAudio =
         type === 'SHAKA' ? preloadedSakaRef.current : preloadedRakaRef.current;
 
@@ -267,7 +268,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       return;
     }
     try {
-      const audio = new Audio(`${MEDIA_BASE}/flying.mp3`);
+      const audio = new Audio(`${MEDIA_BASE}/Audios/md-udta.mp3`);
       audio.loop = true;
       audio.volume = 0.45;
       flyingAudioRef.current = audio;
@@ -292,24 +293,41 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
     }
   }, []);
 
+  // Play hit sound when a mace bullet strikes a balloon
+  const playHitSound = useCallback(() => {
+    if (isMutedRef.current) return;
+    try {
+      const base = preloadedHitRef.current;
+      const audio = base || new Audio(`${MEDIA_BASE}/Audios/md-bkl.mp3`);
+      audio.currentTime = 0;
+      audio.volume = 0.9;
+      audio.play().catch(() => {
+        playSoundRef.current('md-bkl.mp3', 0.9);
+      });
+    } catch {
+      playSoundRef.current('md-bkl.mp3', 0.9);
+    }
+  }, []);
+
   useEffect(() => {
     const loadImg = (fileName: string) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.src = `${MEDIA_BASE}/${fileName}`;
+      img.src = `${MEDIA_BASE}/Images/${fileName}`;
       return img;
     };
-    imgFlyerRef.current = loadImg('flyer.png');
-    imgShakaRef.current = loadImg('shaka.png');
-    imgRakaRef.current = loadImg('raka.png');
+    imgFlyerRef.current = loadImg('md-smile.png');
+    imgShakaRef.current = loadImg('raga-laugh.png');
+    imgRakaRef.current = loadImg('acp-angry.png');
 
     const loadAudio = (fileName: string) => {
       const audio = new Audio(`${MEDIA_BASE}/${fileName}`);
       audio.preload = 'auto';
       return audio;
     };
-    preloadedSakaRef.current = loadAudio('saka.mp3');
-    preloadedRakaRef.current = loadAudio('raka.mp3');
+    preloadedSakaRef.current = loadAudio('acp-mc.mp3');
+    preloadedRakaRef.current = loadAudio('raga-aalu.mp3');
+    preloadedHitRef.current = loadAudio('md-bkl.mp3');
 
     return () => stopAllLoopAndVillainAudio();
   }, [stopAllLoopAndVillainAudio]);
@@ -575,51 +593,78 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         }
       };
 
-      // ==================== 1. SKY & ATMOSPHERE ====================
+      // ==================== 1. REALISTIC SKY & ATMOSPHERE ====================
       const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
-      skyGrad.addColorStop(0, '#0c4a6e');
-      skyGrad.addColorStop(0.35, '#0369a1');
-      skyGrad.addColorStop(0.65, '#38bdf8');
-      skyGrad.addColorStop(1, '#bae6fd');
+      skyGrad.addColorStop(0, '#061a2e');
+      skyGrad.addColorStop(0.28, '#0b3b5e');
+      skyGrad.addColorStop(0.55, '#1c6fa3');
+      skyGrad.addColorStop(0.78, '#63b3e0');
+      skyGrad.addColorStop(1, '#cfe9f7');
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, width, height);
 
-      const sunX = width - 85;
-      const sunY = 72;
-      for (let i = 4; i >= 1; i--) {
+      // Atmospheric haze near horizon
+      const hazeGrad = ctx.createLinearGradient(0, height * 0.6, 0, height);
+      hazeGrad.addColorStop(0, 'rgba(255,255,255,0)');
+      hazeGrad.addColorStop(1, 'rgba(255,255,255,0.28)');
+      ctx.fillStyle = hazeGrad;
+      ctx.fillRect(0, height * 0.6, width, height * 0.4);
+
+      // Sun with realistic layered bloom
+      const sunX = width - 88;
+      const sunY = 74;
+      for (let i = 6; i >= 1; i--) {
         const glow = ctx.createRadialGradient(
           sunX,
           sunY,
-          i * 8,
+          i * 6,
           sunX,
           sunY,
-          i * 32
+          i * 34
         );
-        glow.addColorStop(0, `rgba(254, 240, 138, ${0.12 / i})`);
-        glow.addColorStop(0.5, `rgba(253, 224, 71, ${0.06 / i})`);
-        glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+        glow.addColorStop(0, `rgba(255, 246, 214, ${0.14 / i})`);
+        glow.addColorStop(0.45, `rgba(255, 236, 170, ${0.07 / i})`);
+        glow.addColorStop(1, 'rgba(255, 236, 170, 0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(sunX, sunY, i * 32, 0, Math.PI * 2);
+        ctx.arc(sunX, sunY, i * 34, 0, Math.PI * 2);
         ctx.fill();
       }
       const sunBody = ctx.createRadialGradient(
-        sunX - 6,
-        sunY - 6,
+        sunX - 7,
+        sunY - 7,
         2,
         sunX,
         sunY,
-        26
+        28
       );
-      sunBody.addColorStop(0, '#fffbeb');
-      sunBody.addColorStop(0.6, '#fef08a');
-      sunBody.addColorStop(1, '#facc15');
+      sunBody.addColorStop(0, '#fffdf5');
+      sunBody.addColorStop(0.55, '#fff3c4');
+      sunBody.addColorStop(0.85, '#ffe28a');
+      sunBody.addColorStop(1, '#f8c94a');
       ctx.fillStyle = sunBody;
       ctx.beginPath();
-      ctx.arc(sunX, sunY, 24, 0, Math.PI * 2);
+      ctx.arc(sunX, sunY, 26, 0, Math.PI * 2);
       ctx.fill();
 
-      // ==================== 2. CLOUDS ====================
+      // Soft lens flare
+      const flare = ctx.createRadialGradient(
+        sunX - 48,
+        sunY + 40,
+        2,
+        sunX - 48,
+        sunY + 40,
+        90
+      );
+      flare.addColorStop(0, 'rgba(255, 240, 200, 0.16)');
+      flare.addColorStop(0.4, 'rgba(255, 220, 160, 0.06)');
+      flare.addColorStop(1, 'rgba(255, 220, 160, 0)');
+      ctx.fillStyle = flare;
+      ctx.beginPath();
+      ctx.arc(sunX - 48, sunY + 40, 90, 0, Math.PI * 2);
+      ctx.fill();
+
+      // ==================== 2. REALISTIC CLOUDS ====================
       for (const c of cloudsRef.current) {
         c.x -= c.speed;
         if (c.x < -140) {
@@ -629,26 +674,43 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.save();
         ctx.translate(c.x + shakeX * 0.3, c.y + shakeY * 0.3);
         ctx.scale(c.scale, c.scale);
-        ctx.fillStyle = `rgba(100, 130, 160, ${c.opacity * 0.25})`;
+
+        // Cloud base shadow
+        ctx.fillStyle = `rgba(70, 96, 128, ${c.opacity * 0.32})`;
         ctx.beginPath();
-        ctx.ellipse(4, 6, 58, 18, 0, 0, Math.PI * 2);
+        ctx.ellipse(6, 10, 62, 20, 0, 0, Math.PI * 2);
         ctx.fill();
+
         const puffs = [
           { dx: 0, dy: 0, r: 28 },
-          { dx: 26, dy: -8, r: 32 },
-          { dx: 54, dy: 0, r: 26 },
-          { dx: 28, dy: 12, r: 26 },
-          { dx: 12, dy: -18, r: 20 },
-          { dx: 42, dy: -14, r: 22 },
+          { dx: 26, dy: -9, r: 33 },
+          { dx: 54, dy: 0, r: 27 },
+          { dx: 28, dy: 13, r: 27 },
+          { dx: 12, dy: -19, r: 21 },
+          { dx: 42, dy: -15, r: 23 },
         ];
+
+        // Mid-tone cloud mass
         for (const p of puffs.slice(0, c.layers)) {
-          ctx.fillStyle = `rgba(220, 235, 250, ${c.opacity * 0.6})`;
+          ctx.fillStyle = `rgba(214, 228, 242, ${c.opacity * 0.72})`;
           ctx.beginPath();
-          ctx.arc(p.dx + 2, p.dy + 3, p.r, 0, Math.PI * 2);
+          ctx.arc(p.dx + 2, p.dy + 4, p.r, 0, Math.PI * 2);
           ctx.fill();
         }
+        // Soft lit tops with gradient
         for (const p of puffs.slice(0, c.layers)) {
-          ctx.fillStyle = `rgba(255, 255, 255, ${c.opacity})`;
+          const cg = ctx.createRadialGradient(
+            p.dx - p.r * 0.3,
+            p.dy - p.r * 0.4,
+            p.r * 0.15,
+            p.dx,
+            p.dy,
+            p.r
+          );
+          cg.addColorStop(0, `rgba(255, 255, 255, ${c.opacity})`);
+          cg.addColorStop(0.55, `rgba(244, 250, 255, ${c.opacity * 0.9})`);
+          cg.addColorStop(1, `rgba(214, 228, 242, ${c.opacity * 0.55})`);
+          ctx.fillStyle = cg;
           ctx.beginPath();
           ctx.arc(p.dx, p.dy, p.r, 0, Math.PI * 2);
           ctx.fill();
@@ -871,7 +933,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         return v.x > -180 && v.x < width + 180;
       });
 
-      // ==================== 5. UPDATE PINS (PROJECTILES) ====================
+      // ==================== 5. UPDATE PINS (MACE PROJECTILES) ====================
       pinsRef.current = pinsRef.current.filter((pin) => {
         pin.x += pin.vx;
         pin.y += pin.vy;
@@ -890,6 +952,9 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
               b.popped = true;
               pin.active = false;
               shakeRef.current = 9;
+
+              // Play hit sound when mace bullet hits a balloon
+              playHitSound();
 
               createParticles(pos.x, pos.y, b.color, 18, 'fragment');
               createParticles(pos.x, pos.y, b.highlight, 8, 'spark');
@@ -913,7 +978,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
                 flyer.falling = true;
                 flyer.vy = 1.5;
                 stopAllLoopAndVillainAudio();
-                playSoundRef.current('falling.mp3', 0.9);
+                playSoundRef.current('md-bhujyam.mp3', 0.9);
                 addFloatingText(
                   'ALL BALLOONS GONE!',
                   flyer.x,
@@ -936,7 +1001,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         );
       });
 
-      // ==================== 6. DRAW BALLOONS & STRINGS HELD IN HANDS ====================
+      // ==================== 6. DRAW REALISTIC BALLOONS ====================
       if (!flyer.falling) {
         for (const b of balloonsRef.current) {
           if (b.popped) continue;
@@ -945,7 +1010,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           const bx = pos.x;
           const by = pos.y;
 
-          // Left balloon held in left hand, right balloon in right hand, center balloon tied across both hands
           const anchorHand =
             b.id === 0
               ? leftHandWorld
@@ -957,7 +1021,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
                 };
 
           // String shadow
-          ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+          ctx.strokeStyle = 'rgba(0,0,0,0.22)';
           ctx.lineWidth = 2.2;
           ctx.beginPath();
           ctx.moveTo(anchorHand.x + 1, anchorHand.y + 1);
@@ -965,67 +1029,99 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
             (anchorHand.x + bx) / 2 + swayX * 0.8 + 1,
             (anchorHand.y + by) / 2 + 1,
             bx + 1,
-            by + 25
+            by + 28
           );
           ctx.stroke();
 
-          // String line directly into flyer's gripping hand
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-          ctx.lineWidth = 1.6;
+          // Realistic string (soft white with subtle sag)
+          ctx.strokeStyle = 'rgba(245, 248, 252, 0.92)';
+          ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.moveTo(anchorHand.x, anchorHand.y);
           ctx.quadraticCurveTo(
             (anchorHand.x + bx) / 2 + swayX * 0.8,
             (anchorHand.y + by) / 2,
             bx,
-            by + 25
+            by + 28
           );
           ctx.stroke();
 
-          // Balloon neck/knot
+          // Balloon neck / knot (realistic tied rubber)
           ctx.fillStyle = b.shadow;
           ctx.beginPath();
-          ctx.moveTo(bx - 4, by + 28);
-          ctx.lineTo(bx + 4, by + 28);
-          ctx.lineTo(bx, by + 23);
+          ctx.moveTo(bx - 4.5, by + 31);
+          ctx.quadraticCurveTo(bx - 3, by + 26, bx, by + 25);
+          ctx.quadraticCurveTo(bx + 3, by + 26, bx + 4.5, by + 31);
           ctx.closePath();
           ctx.fill();
 
-          // Balloon body
+          // Balloon body with 3D realistic shading
           const balloonGrad = ctx.createRadialGradient(
-            bx - 7,
-            by - 10,
-            2,
+            bx - 9,
+            by - 13,
+            3,
             bx,
-            by,
-            30
+            by + 4,
+            36
           );
           balloonGrad.addColorStop(0, b.highlight);
-          balloonGrad.addColorStop(0.35, b.color);
+          balloonGrad.addColorStop(0.28, b.color);
+          balloonGrad.addColorStop(0.72, b.shadow);
           balloonGrad.addColorStop(1, b.shadow);
           ctx.fillStyle = balloonGrad;
           ctx.beginPath();
-          ctx.ellipse(bx, by, 21, 27, 0, 0, Math.PI * 2);
+          ctx.ellipse(bx, by, 22, 28, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-          ctx.lineWidth = 1.5;
+          // Rim light (right edge)
+          const rim = ctx.createLinearGradient(bx + 4, by - 24, bx + 24, by + 20);
+          rim.addColorStop(0, 'rgba(255,255,255,0)');
+          rim.addColorStop(0.65, 'rgba(255,255,255,0.16)');
+          rim.addColorStop(1, 'rgba(255,255,255,0.32)');
+          ctx.fillStyle = rim;
           ctx.beginPath();
-          ctx.ellipse(bx - 1, by - 2, 18, 24, 0, Math.PI * 0.9, Math.PI * 1.7);
+          ctx.ellipse(bx, by, 22, 28, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Subtle inner edge sheen
+          ctx.strokeStyle = 'rgba(255,255,255,0.30)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.ellipse(bx - 1, by - 2, 19, 25, 0, Math.PI * 0.86, Math.PI * 1.72);
           ctx.stroke();
 
-          ctx.fillStyle = 'rgba(255,255,255,0.7)';
+          // Main specular highlight (glossy)
+          const spec = ctx.createRadialGradient(
+            bx - 9,
+            by - 13,
+            1,
+            bx - 9,
+            by - 13,
+            9
+          );
+          spec.addColorStop(0, 'rgba(255,255,255,0.95)');
+          spec.addColorStop(0.5, 'rgba(255,255,255,0.45)');
+          spec.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = spec;
           ctx.beginPath();
-          ctx.ellipse(bx - 8, by - 10, 4, 7.5, -0.4, 0, Math.PI * 2);
+          ctx.ellipse(bx - 9, by - 13, 6.5, 9.5, -0.4, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = 'rgba(255,255,255,0.4)';
+
+          // Secondary small highlight
+          ctx.fillStyle = 'rgba(255,255,255,0.55)';
           ctx.beginPath();
-          ctx.ellipse(bx - 6, by - 8, 2, 3.5, -0.4, 0, Math.PI * 2);
+          ctx.ellipse(bx - 5, by - 8, 2.4, 3.8, -0.4, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Bottom bounce light
+          ctx.fillStyle = 'rgba(255,255,255,0.10)';
+          ctx.beginPath();
+          ctx.ellipse(bx + 4, by + 18, 10, 5, 0.2, 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
-      // ==================== 7. DRAW FLYER ====================
+      // ==================== 7. DRAW REALISTIC FLYER ====================
       ctx.save();
       ctx.translate(flyer.x + shakeX, flyer.y + shakeY);
       ctx.rotate(flyer.rotation);
@@ -1033,29 +1129,35 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       const legSwing = flyer.legSwing;
       const handSwing = flyer.handSwing;
 
-      // Legs
+      // Legs with realistic shading
       ctx.lineCap = 'round';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#0b1220';
+      ctx.lineWidth = 8;
       ctx.beginPath();
       ctx.moveTo(-6, 12);
       ctx.lineTo(-8 + legSwing, 31);
       ctx.stroke();
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 5;
+      const legGradL = ctx.createLinearGradient(-12, 12, -2, 31);
+      legGradL.addColorStop(0, '#475569');
+      legGradL.addColorStop(1, '#1e293b');
+      ctx.strokeStyle = legGradL;
+      ctx.lineWidth = 5.5;
       ctx.beginPath();
       ctx.moveTo(-6, 12);
       ctx.lineTo(-8 + legSwing, 31);
       ctx.stroke();
 
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#0b1220';
+      ctx.lineWidth = 8;
       ctx.beginPath();
       ctx.moveTo(6, 12);
       ctx.lineTo(8 - legSwing, 31);
       ctx.stroke();
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 5;
+      const legGradR = ctx.createLinearGradient(2, 12, 12, 31);
+      legGradR.addColorStop(0, '#475569');
+      legGradR.addColorStop(1, '#1e293b');
+      ctx.strokeStyle = legGradR;
+      ctx.lineWidth = 5.5;
       ctx.beginPath();
       ctx.moveTo(6, 12);
       ctx.lineTo(8 - legSwing, 31);
@@ -1064,36 +1166,55 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       const drawShoe = (sx: number, sy: number, flip: boolean) => {
         const w = flip ? -11 : 11;
         const shoeGrad = ctx.createLinearGradient(sx, sy, sx + w, sy + 6);
-        shoeGrad.addColorStop(0, '#dc2626');
-        shoeGrad.addColorStop(1, '#7f1d1d');
+        shoeGrad.addColorStop(0, '#ef4444');
+        shoeGrad.addColorStop(0.6, '#b91c1c');
+        shoeGrad.addColorStop(1, '#6f1010');
         ctx.fillStyle = shoeGrad;
         ctx.beginPath();
-        ctx.roundRect(sx + (flip ? -2 : -9), sy - 1, 11, 6, 2.5);
+        ctx.roundRect(sx + (flip ? -2 : -9), sy - 1, 11, 6.5, 3);
         ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
         ctx.fillStyle = '#fef2f2';
         ctx.beginPath();
-        ctx.roundRect(sx + (flip ? -2 : -9), sy + 3, 11, 2, 1);
+        ctx.roundRect(sx + (flip ? -2 : -9), sy + 3.4, 11, 2.2, 1);
         ctx.fill();
       };
       drawShoe(-8 + legSwing, 30, true);
       drawShoe(8 - legSwing, 30, false);
 
-      // Torso
-      const torsoGrad = ctx.createLinearGradient(-14, -18, 14, 14);
-      torsoGrad.addColorStop(0, '#fb923c');
-      torsoGrad.addColorStop(0.5, '#f97316');
-      torsoGrad.addColorStop(1, '#c2410c');
+      // Torso with fabric-like shading
+      const torsoGrad = ctx.createLinearGradient(-15, -20, 15, 16);
+      torsoGrad.addColorStop(0, '#fdba74');
+      torsoGrad.addColorStop(0.35, '#fb923c');
+      torsoGrad.addColorStop(0.75, '#ea580c');
+      torsoGrad.addColorStop(1, '#9a3412');
       ctx.fillStyle = torsoGrad;
       ctx.beginPath();
-      ctx.roundRect(-14, -18, 28, 32, 7);
+      ctx.roundRect(-14, -18, 28, 32, 8);
       ctx.fill();
-      ctx.strokeStyle = '#9a3412';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(120, 53, 15, 0.8)';
+      ctx.lineWidth = 1.2;
       ctx.stroke();
 
-      ctx.fillStyle = '#7c2d12';
+      // Torso highlight
+      const torsoHi = ctx.createLinearGradient(-14, -18, -4, -2);
+      torsoHi.addColorStop(0, 'rgba(255,255,255,0.32)');
+      torsoHi.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = torsoHi;
       ctx.beginPath();
-      ctx.roundRect(-14, 6, 28, 4, 1);
+      ctx.roundRect(-13, -17, 12, 18, 7);
+      ctx.fill();
+
+      // Belt
+      ctx.fillStyle = '#431407';
+      ctx.beginPath();
+      ctx.roundRect(-14, 6, 28, 4.5, 1.5);
+      ctx.fill();
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.roundRect(-3, 6.5, 6, 3.5, 1);
       ctx.fill();
 
       // Draw arms + gripping hands holding balloon strings
@@ -1107,24 +1228,29 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         side: 'left' | 'right',
         isHoldingString: boolean
       ) => {
-        // Upper & lower arm sleeve
-        ctx.strokeStyle = '#ea580c';
-        ctx.lineWidth = 6.5;
+        ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+        ctx.lineWidth = 7.5;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(shoulderX, shoulderY + 1);
+        ctx.quadraticCurveTo(elbowX, elbowY + 1, handX, handY + 1);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#c2410c';
+        ctx.lineWidth = 6.5;
         ctx.beginPath();
         ctx.moveTo(shoulderX, shoulderY);
         ctx.quadraticCurveTo(elbowX, elbowY, handX, handY);
         ctx.stroke();
 
         ctx.strokeStyle = '#fdba74';
-        ctx.lineWidth = 2.8;
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.moveTo(shoulderX, shoulderY - 1);
-        ctx.quadraticCurveTo(elbowX, elbowY - 1, handX, handY);
+        ctx.moveTo(shoulderX, shoulderY - 1.2);
+        ctx.quadraticCurveTo(elbowX, elbowY - 1.2, handX, handY);
         ctx.stroke();
 
-        // String loop tail dangling slightly below hand when holding
         if (isHoldingString) {
           ctx.strokeStyle = 'rgba(255,255,255,0.85)';
           ctx.lineWidth = 1.4;
@@ -1139,27 +1265,27 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           ctx.stroke();
         }
 
-        // Palm / Fist
+        // Realistic hand shading
         const handGrad = ctx.createRadialGradient(
-          handX - 2,
-          handY - 2,
+          handX - 2.5,
+          handY - 2.5,
           1,
           handX,
           handY,
-          8
+          8.5
         );
-        handGrad.addColorStop(0, '#fed7aa');
-        handGrad.addColorStop(0.7, '#fdba74');
+        handGrad.addColorStop(0, '#fff1e0');
+        handGrad.addColorStop(0.45, '#fed7aa');
+        handGrad.addColorStop(0.85, '#fdba74');
         handGrad.addColorStop(1, '#c2410c');
         ctx.fillStyle = handGrad;
         ctx.beginPath();
         ctx.ellipse(handX, handY, 6, 6.8, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = '#9a3412';
+        ctx.strokeStyle = 'rgba(120, 53, 15, 0.75)';
         ctx.lineWidth = 1;
         ctx.stroke();
 
-        // Wrapped fingers gripping the string
         for (let f = 0; f < 4; f++) {
           const fy = handY - 3.6 + f * 2.5;
           ctx.fillStyle = '#fed7aa';
@@ -1174,12 +1300,11 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
             Math.PI * 2
           );
           ctx.fill();
-          ctx.strokeStyle = '#9a3412';
+          ctx.strokeStyle = 'rgba(120, 53, 15, 0.6)';
           ctx.lineWidth = 0.8;
           ctx.stroke();
         }
 
-        // Thumb locked over fingers
         ctx.fillStyle = '#fdba74';
         ctx.beginPath();
         ctx.ellipse(
@@ -1192,7 +1317,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           Math.PI * 2
         );
         ctx.fill();
-        ctx.strokeStyle = '#9a3412';
+        ctx.strokeStyle = 'rgba(120, 53, 15, 0.6)';
         ctx.lineWidth = 0.8;
         ctx.stroke();
       };
@@ -1246,17 +1371,25 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       drawFaceSprite(imgFlyerRef.current, 0, -34, 46, '#fed7aa');
       ctx.restore();
 
-      // ==================== 8. DRAW PINS (THROWN PROJECTILES) ====================
+      // ==================== 8. DRAW MACE BULLETS (PROJECTILES) ====================
       for (const pin of pinsRef.current) {
+        // Realistic motion trail with fading smoke puffs
         for (let i = 0; i < pin.trail.length; i++) {
           const t = pin.trail[i];
           const prog = i / pin.trail.length;
-          ctx.fillStyle =
+          const trailColor =
             pin.type === 'SHAKA'
-              ? `rgba(248, 113, 113, ${t.alpha * 0.4})`
-              : `rgba(192, 132, 252, ${t.alpha * 0.4})`;
+              ? `rgba(248, 113, 113, ${t.alpha * 0.42})`
+              : `rgba(192, 132, 252, ${t.alpha * 0.42})`;
+          ctx.fillStyle = trailColor;
           ctx.beginPath();
-          ctx.arc(t.x, t.y, 3 + prog * 3, 0, Math.PI * 2);
+          ctx.arc(t.x, t.y, 2.5 + prog * 3.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // smoky inner trail
+          ctx.fillStyle = `rgba(40, 40, 40, ${t.alpha * 0.22})`;
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, 1.8 + prog * 2.2, 0, Math.PI * 2);
           ctx.fill();
         }
 
@@ -1264,44 +1397,113 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.translate(pin.x, pin.y);
         ctx.rotate(pin.rotation);
 
-        const needleGrad = ctx.createLinearGradient(-18, 0, 18, 0);
-        needleGrad.addColorStop(0, '#64748b');
-        needleGrad.addColorStop(0.5, '#f8fafc');
-        needleGrad.addColorStop(1, '#cbd5e1');
-        ctx.strokeStyle = needleGrad;
-        ctx.lineWidth = 2.6;
-        ctx.lineCap = 'round';
+        // --- MACE BALL (spiked flail head) ---
+        // Shadow under head
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
         ctx.beginPath();
-        ctx.moveTo(-18, 0);
-        ctx.lineTo(14, 0);
+        ctx.arc(2, 3, 9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Spikes radiating from the mace ball
+        const spikeCount = 10;
+        for (let s = 0; s < spikeCount; s++) {
+          const ang = (s / spikeCount) * Math.PI * 2 + frameCountRef.current * 0.08;
+          const baseR = 6;
+          const tipR = 12.5;
+          const bx1 = Math.cos(ang - 0.22) * baseR;
+          const by1 = Math.sin(ang - 0.22) * baseR;
+          const bx2 = Math.cos(ang + 0.22) * baseR;
+          const by2 = Math.sin(ang + 0.22) * baseR;
+          const tx = Math.cos(ang) * tipR;
+          const ty = Math.sin(ang) * tipR;
+
+          const spikeGrad = ctx.createLinearGradient(bx1, by1, tx, ty);
+          if (pin.type === 'SHAKA') {
+            spikeGrad.addColorStop(0, '#b0b8c4');
+            spikeGrad.addColorStop(0.6, '#e2e8f0');
+            spikeGrad.addColorStop(1, '#f8fafc');
+          } else {
+            spikeGrad.addColorStop(0, '#8a6fc0');
+            spikeGrad.addColorStop(0.6, '#c4b5fd');
+            spikeGrad.addColorStop(1, '#ede9fe');
+          }
+          ctx.fillStyle = spikeGrad;
+          ctx.beginPath();
+          ctx.moveTo(bx1, by1);
+          ctx.lineTo(tx, ty);
+          ctx.lineTo(bx2, by2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(30, 30, 40, 0.55)';
+          ctx.lineWidth = 0.6;
+          ctx.stroke();
+        }
+
+        // Mace ball core (dark metal sphere with specular highlight)
+        const ballGrad = ctx.createRadialGradient(-2.5, -2.5, 1, 0, 0, 9);
+        if (pin.type === 'SHAKA') {
+          ballGrad.addColorStop(0, '#94a3b8');
+          ballGrad.addColorStop(0.45, '#475569');
+          ballGrad.addColorStop(1, '#0f172a');
+        } else {
+          ballGrad.addColorStop(0, '#a78bfa');
+          ballGrad.addColorStop(0.45, '#5b21b6');
+          ballGrad.addColorStop(1, '#1e0a2e');
+        }
+        ctx.fillStyle = ballGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.lineWidth = 1;
         ctx.stroke();
 
-        ctx.fillStyle = '#f8fafc';
+        // Glossy specular dot
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
         ctx.beginPath();
-        ctx.moveTo(18, 0);
-        ctx.lineTo(14, -1.6);
-        ctx.lineTo(14, 1.6);
-        ctx.closePath();
+        ctx.ellipse(-2.6, -2.8, 2.2, 2.8, -0.4, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = '#dc2626';
+        // Red hot core when matching villain accent
+        ctx.fillStyle =
+          pin.type === 'SHAKA'
+            ? 'rgba(239, 68, 68, 0.85)'
+            : 'rgba(168, 85, 247, 0.85)';
         ctx.beginPath();
-        ctx.arc(-14, 0, 3.8, 0, Math.PI * 2);
+        ctx.arc(0.5, 0.5, 2.2, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#fca5a5';
-        ctx.beginPath();
-        ctx.arc(-15, -1, 1.3, 0, Math.PI * 2);
-        ctx.fill();
-
         ctx.fillStyle = 'rgba(254, 240, 138, 0.9)';
         ctx.beginPath();
-        ctx.arc(16, 0, 2, 0, Math.PI * 2);
+        ctx.arc(0.5, 0.5, 1, 0, Math.PI * 2);
         ctx.fill();
+
+        // Short chain link behind ball (mace handle feel)
+        ctx.strokeStyle =
+          pin.type === 'SHAKA'
+            ? 'rgba(100, 116, 139, 0.9)'
+            : 'rgba(124, 58, 237, 0.9)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-9, 0);
+        ctx.lineTo(-14, 0);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(203, 213, 225, 0.95)';
+        ctx.beginPath();
+        ctx.arc(-14, 0, 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Small motion streak
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-16, -2);
+        ctx.lineTo(-8, -2);
+        ctx.stroke();
 
         ctx.restore();
       }
 
-      // ==================== 9. DRAW VILLAINS FLYING ON JHAADU ====================
+      // ==================== 9. DRAW VILLAINS FLYING ON JHAADU (REALISTIC) ====================
       for (const v of villainsRef.current) {
         const dir = v.vx >= 0 ? 1 : -1;
 
@@ -1334,39 +1536,47 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.save();
         ctx.rotate(broomTilt);
 
-        // --- JHAADU (FLYING BROOMSTICK) ---
+        // --- JHAADU (FLYING BROOMSTICK) REALISTIC ---
         const broomY = 14;
         const stickStartX = -dir * 34;
         const stickEndX = dir * 36;
 
-        // Wooden pole shadow & main shaft
-        const woodGrad = ctx.createLinearGradient(0, broomY - 3, 0, broomY + 3);
-        woodGrad.addColorStop(0, '#b45309');
-        woodGrad.addColorStop(0.5, '#78350f');
-        woodGrad.addColorStop(1, '#451a03');
-        ctx.strokeStyle = woodGrad;
-        ctx.lineWidth = 5.5;
+        // Broomstick cast shadow
+        ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+        ctx.lineWidth = 6.5;
         ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(stickStartX + 2, broomY + 3);
+        ctx.lineTo(stickEndX + 2, broomY + 1);
+        ctx.stroke();
+
+        // Wooden pole with realistic grain
+        const woodGrad = ctx.createLinearGradient(0, broomY - 3.5, 0, broomY + 3.5);
+        woodGrad.addColorStop(0, '#d97706');
+        woodGrad.addColorStop(0.3, '#b45309');
+        woodGrad.addColorStop(0.7, '#78350f');
+        woodGrad.addColorStop(1, '#3f1a05');
+        ctx.strokeStyle = woodGrad;
+        ctx.lineWidth = 6;
         ctx.beginPath();
         ctx.moveTo(stickStartX, broomY);
         ctx.lineTo(stickEndX, broomY - 2);
         ctx.stroke();
 
-        // Wood grain highlight
-        ctx.strokeStyle = 'rgba(253, 186, 116, 0.35)';
-        ctx.lineWidth = 1.4;
+        // Wood highlight
+        ctx.strokeStyle = 'rgba(253, 186, 116, 0.45)';
+        ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.moveTo(stickStartX + dir * 4, broomY - 1.2);
-        ctx.lineTo(stickEndX - dir * 3, broomY - 3);
+        ctx.moveTo(stickStartX + dir * 4, broomY - 1.4);
+        ctx.lineTo(stickEndX - dir * 3, broomY - 3.4);
         ctx.stroke();
 
-        // Jhaadu golden straw bristles fanning out at the back
+        // Bristles with layered realistic shading
         const bristleBaseX = -dir * 30;
         const bristleTipX = -dir * 66;
         const bristleFlutter = Math.sin(v.wingPhase) * 2.2;
 
-        // Back layer bristles (darker straw)
-        ctx.fillStyle = '#a16207';
+        ctx.fillStyle = '#854d0e';
         ctx.beginPath();
         ctx.moveTo(bristleBaseX, broomY - 4);
         ctx.lineTo(bristleTipX, broomY - 13 + bristleFlutter);
@@ -1376,16 +1586,16 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.closePath();
         ctx.fill();
 
-        // Front layer bristles (bright golden straw)
         const strawGrad = ctx.createLinearGradient(
           bristleBaseX,
           broomY,
           bristleTipX,
           broomY
         );
-        strawGrad.addColorStop(0, '#ca8a04');
-        strawGrad.addColorStop(0.6, '#eab308');
-        strawGrad.addColorStop(1, '#fef08a');
+        strawGrad.addColorStop(0, '#a16207');
+        strawGrad.addColorStop(0.5, '#eab308');
+        strawGrad.addColorStop(0.85, '#fde047');
+        strawGrad.addColorStop(1, '#fef9c3');
         ctx.fillStyle = strawGrad;
         ctx.beginPath();
         ctx.moveTo(bristleBaseX, broomY - 3);
@@ -1395,10 +1605,10 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.closePath();
         ctx.fill();
 
-        // Individual straw strands
-        ctx.strokeStyle = '#713f12';
-        ctx.lineWidth = 1;
-        for (let s = -7; s <= 7; s += 3.5) {
+        // Individual straw strands with finer detail
+        ctx.strokeStyle = 'rgba(113, 63, 18, 0.9)';
+        ctx.lineWidth = 0.9;
+        for (let s = -7; s <= 7; s += 2.5) {
           ctx.beginPath();
           ctx.moveTo(bristleBaseX, broomY + s * 0.35);
           ctx.lineTo(
@@ -1407,17 +1617,33 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           );
           ctx.stroke();
         }
+        // Straw highlights
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.7)';
+        ctx.lineWidth = 0.7;
+        for (let s = -5; s <= 5; s += 5) {
+          ctx.beginPath();
+          ctx.moveTo(bristleBaseX + dir * 2, broomY + s * 0.35);
+          ctx.lineTo(bristleTipX + dir * 3, broomY + s * 1.25);
+          ctx.stroke();
+        }
 
-        // Red & dark twine binding wrapping the jhaadu neck
-        ctx.fillStyle = '#dc2626';
+        // Red twine binding
+        ctx.fillStyle = '#b91c1c';
         ctx.fillRect(
           Math.min(bristleBaseX, bristleBaseX - dir * 7),
           broomY - 4.5,
           7,
           9
         );
+        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        ctx.fillRect(
+          Math.min(bristleBaseX, bristleBaseX - dir * 7),
+          broomY - 4.5,
+          7,
+          2
+        );
         ctx.strokeStyle = '#451a03';
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.3;
         for (let b = 0; b < 3; b++) {
           const bx = bristleBaseX - dir * (1.5 + b * 2.2);
           ctx.beginPath();
@@ -1428,14 +1654,16 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
 
         ctx.restore();
 
-        // --- VILLAIN BODY SITTING ON JHAADU ---
+        // --- VILLAIN BODY SITTING ON JHAADU (REALISTIC SHADING) ---
         const capeFlap = Math.sin(v.wingPhase) * 7;
         const capeGrad = ctx.createLinearGradient(-dir * 10, -15, -dir * 38, 12);
         if (v.type === 'SHAKA') {
-          capeGrad.addColorStop(0, '#7f1d1d');
+          capeGrad.addColorStop(0, '#991b1b');
+          capeGrad.addColorStop(0.5, '#7f1d1d');
           capeGrad.addColorStop(1, '#450a0a');
         } else {
-          capeGrad.addColorStop(0, '#4c1d95');
+          capeGrad.addColorStop(0, '#6d28d9');
+          capeGrad.addColorStop(0.5, '#4c1d95');
           capeGrad.addColorStop(1, '#2e1065');
         }
         ctx.fillStyle = capeGrad;
@@ -1451,25 +1679,37 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.closePath();
         ctx.fill();
 
-        // Torso seated on broomstick
+        // Torso
         const bodyGrad = ctx.createLinearGradient(-12, -14, 12, 12);
         if (v.type === 'SHAKA') {
-          bodyGrad.addColorStop(0, '#374151');
+          bodyGrad.addColorStop(0, '#4b5563');
           bodyGrad.addColorStop(0.5, '#1f2937');
-          bodyGrad.addColorStop(1, '#111827');
+          bodyGrad.addColorStop(1, '#0b0f17');
         } else {
-          bodyGrad.addColorStop(0, '#4c1d95');
-          bodyGrad.addColorStop(0.5, '#311042');
+          bodyGrad.addColorStop(0, '#6d28d9');
+          bodyGrad.addColorStop(0.5, '#3b0f60');
           bodyGrad.addColorStop(1, '#1e0a2e');
         }
         ctx.fillStyle = bodyGrad;
         ctx.beginPath();
         ctx.roundRect(-12, -14, 24, 24, 6);
         ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
 
-        // Leg straddling the broomstick
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 5;
+        // Chest highlight
+        const chestHi = ctx.createLinearGradient(-12, -14, -2, -2);
+        chestHi.addColorStop(0, 'rgba(255,255,255,0.22)');
+        chestHi.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = chestHi;
+        ctx.beginPath();
+        ctx.roundRect(-11, -13, 10, 14, 5);
+        ctx.fill();
+
+        // Leg
+        ctx.strokeStyle = '#0b1220';
+        ctx.lineWidth = 5.5;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(dir * 2, 8);
@@ -1477,25 +1717,43 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.lineTo(dir * 1, 22);
         ctx.stroke();
 
-        // Villain boot
-        ctx.fillStyle = '#dc2626';
+        // Boot with highlight
+        const bootGrad = ctx.createLinearGradient(0, 20, 0, 25);
+        bootGrad.addColorStop(0, '#ef4444');
+        bootGrad.addColorStop(1, '#7f1d1d');
+        ctx.fillStyle = bootGrad;
         ctx.beginPath();
         ctx.roundRect(dir > 0 ? -1 : -7, 20, 8, 4.5, 2);
         ctx.fill();
 
-        // Off-hand gripping the front of the jhaadu stick
+        // Off-hand gripping broomstick
         ctx.strokeStyle = '#9ca3af';
         ctx.lineWidth = 3.8;
         ctx.beginPath();
         ctx.moveTo(dir * 6, -4);
         ctx.lineTo(dir * 15, 11);
         ctx.stroke();
-        ctx.fillStyle = v.type === 'SHAKA' ? '#78716c' : '#7c3aed';
+        const gripGrad = ctx.createRadialGradient(
+          dir * 15 - 1.5,
+          10 - 1.5,
+          0.5,
+          dir * 15,
+          11,
+          5
+        );
+        if (v.type === 'SHAKA') {
+          gripGrad.addColorStop(0, '#a8a29e');
+          gripGrad.addColorStop(1, '#57534e');
+        } else {
+          gripGrad.addColorStop(0, '#a78bfa');
+          gripGrad.addColorStop(1, '#5b21b6');
+        }
+        ctx.fillStyle = gripGrad;
         ctx.beginPath();
         ctx.arc(dir * 15, 11, 4, 0, Math.PI * 2);
         ctx.fill();
 
-        // Villain head sprite (shaka.png / raka.png)
+        // Villain head sprite
         const sprite =
           v.type === 'SHAKA' ? imgShakaRef.current : imgRakaRef.current;
         drawFaceSprite(
@@ -1506,7 +1764,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
           v.type === 'SHAKA' ? '#ef4444' : '#a855f7'
         );
 
-        // Throwing arm with pin
+        // Throwing arm
         const holdingPin = v.state === 'approach' || v.state === 'windup';
         const armLen =
           v.state === 'windup'
@@ -1530,44 +1788,81 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
         ctx.stroke();
 
         // Fist
-        ctx.fillStyle = v.type === 'SHAKA' ? '#78716c' : '#7c3aed';
+        const fistGrad = ctx.createRadialGradient(
+          dir * armLen - 1.5,
+          -9.5,
+          0.5,
+          dir * armLen,
+          -8,
+          5.5
+        );
+        if (v.type === 'SHAKA') {
+          fistGrad.addColorStop(0, '#a8a29e');
+          fistGrad.addColorStop(1, '#57534e');
+        } else {
+          fistGrad.addColorStop(0, '#a78bfa');
+          fistGrad.addColorStop(1, '#5b21b6');
+        }
+        ctx.fillStyle = fistGrad;
         ctx.beginPath();
         ctx.arc(dir * armLen, -8, 4.8, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
 
         if (holdingPin) {
-          ctx.fillStyle = '#dc2626';
+          // Held mace ball ready to throw (matches the new mace bullet design)
+          ctx.fillStyle = 'rgba(0,0,0,0.25)';
           ctx.beginPath();
-          ctx.arc(dir * armLen, -8, 3.5, 0, Math.PI * 2);
+          ctx.arc(dir * (armLen + 10) + 1, -8 + 1.5, 6.5, 0, Math.PI * 2);
           ctx.fill();
 
-          const needleGrad = ctx.createLinearGradient(
-            dir * armLen,
+          for (let s = 0; s < 8; s++) {
+            const ang = (s / 8) * Math.PI * 2;
+            const cxm = dir * (armLen + 10);
+            const baseR = 4.8;
+            const tipR = 9.5;
+            ctx.fillStyle =
+              v.type === 'SHAKA' ? '#e2e8f0' : '#ede9fe';
+            ctx.beginPath();
+            ctx.moveTo(
+              cxm + Math.cos(ang - 0.25) * baseR,
+              -8 + Math.sin(ang - 0.25) * baseR
+            );
+            ctx.lineTo(cxm + Math.cos(ang) * tipR, -8 + Math.sin(ang) * tipR);
+            ctx.lineTo(
+              cxm + Math.cos(ang + 0.25) * baseR,
+              -8 + Math.sin(ang + 0.25) * baseR
+            );
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          const heldGrad = ctx.createRadialGradient(
+            dir * (armLen + 10) - 2,
+            -10,
+            0.5,
+            dir * (armLen + 10),
             -8,
-            dir * (armLen + 18),
-            -8
+            6.5
           );
-          needleGrad.addColorStop(0, '#94a3b8');
-          needleGrad.addColorStop(0.5, '#f1f5f9');
-          needleGrad.addColorStop(1, '#cbd5e1');
-          ctx.strokeStyle = needleGrad;
-          ctx.lineWidth = 2.8;
+          if (v.type === 'SHAKA') {
+            heldGrad.addColorStop(0, '#94a3b8');
+            heldGrad.addColorStop(0.5, '#475569');
+            heldGrad.addColorStop(1, '#0f172a');
+          } else {
+            heldGrad.addColorStop(0, '#a78bfa');
+            heldGrad.addColorStop(0.5, '#5b21b6');
+            heldGrad.addColorStop(1, '#1e0a2e');
+          }
+          ctx.fillStyle = heldGrad;
           ctx.beginPath();
-          ctx.moveTo(dir * (armLen + 2), -8);
-          ctx.lineTo(dir * (armLen + 18), -8);
-          ctx.stroke();
-
-          ctx.fillStyle = '#f8fafc';
-          ctx.beginPath();
-          ctx.moveTo(dir * (armLen + 18), -8);
-          ctx.lineTo(dir * (armLen + 22), -7.2);
-          ctx.lineTo(dir * (armLen + 18), -6.4);
-          ctx.closePath();
+          ctx.arc(dir * (armLen + 10), -8, 5.5, 0, Math.PI * 2);
           ctx.fill();
-
-          ctx.fillStyle = 'rgba(254, 240, 138, 0.9)';
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
           ctx.beginPath();
-          ctx.arc(dir * (armLen + 18), -8, 2.5, 0, Math.PI * 2);
+          ctx.ellipse(dir * (armLen + 10) - 1.8, -9.5, 1.6, 2, -0.4, 0, Math.PI * 2);
           ctx.fill();
         }
 
@@ -1641,6 +1936,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       playVillainVoice,
       stopAllLoopAndVillainAudio,
       triggerGameOver,
+      playHitSound,
     ]
   );
 
@@ -1672,7 +1968,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       footerHint={
         <>
           <span>
-            Move cursor or Arrow/WASD keys to dodge Shaka &amp; Raka&apos;s thrown pins • Protect your 3 balloons! • Tap
+            Move cursor or Arrow/WASD keys to dodge Shaka &amp; Raka&apos;s thrown mace balls • Protect your 3 balloons! • Tap
           </span>
           <FaExpand className="text-slate-200 inline" />
           <span>for fullscreen</span>

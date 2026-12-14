@@ -5,7 +5,7 @@ import { FaExpand } from 'react-icons/fa';
 import GameShell, { Dimensions } from './GameShell';
 
 const MEDIA_BASE =
-  'https://raw.githubusercontent.com/abhibhrt/VerseEx-Media/main/Mosquito-Killer';
+  'https://raw.githubusercontent.com/abhibhrt/VerseEx-Media/main';
 
 type Bullet = {
   x: number;
@@ -66,19 +66,19 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
   useEffect(() => {
     const imgAim = new Image();
     imgAim.crossOrigin = 'anonymous';
-    imgAim.src = `${MEDIA_BASE}/onaim.png`;
+    imgAim.src = `${MEDIA_BASE}/Images/amtb-angry.png`;
     imgAimRef.current = imgAim;
 
     const imgBite = new Image();
     imgBite.crossOrigin = 'anonymous';
-    imgBite.src = `${MEDIA_BASE}/onbite.png`;
+    imgBite.src = `${MEDIA_BASE}/Images/amtb-shocked.png`;
     imgBiteRef.current = imgBite;
   }, []);
 
   const triggerGameOver = useCallback(() => {
     if (gameOverRef.current) return;
     gameOverRef.current = true;
-    playSoundRef.current('over.mp3', 0.85);
+    playSoundRef.current('amtb-baap.mp3', 0.85);
     setGameOver(true);
   }, []);
 
@@ -118,7 +118,7 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
     mouseRef.current = { x: targetX, y: targetY };
 
     triggerReaction('aim', 25);
-    playSoundRef.current('onshoot.mp3', 0.6);
+    playSoundRef.current('amtb-mkb.mp3', 0.6);
 
     const playerX = dims.width / 2;
     const playerY = dims.height - 85;
@@ -190,8 +190,8 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
         if (mosquitoSpawnCountRef.current % 2 === 0) {
           const arriveSound =
             (mosquitoSpawnCountRef.current / 2) % 2 === 1
-              ? 'onarrive1.mp3'
-              : 'oarrive2.mp3';
+              ? 'ran-mkc.mp3'
+              : 'ran-bsdk.mp3';
           playSoundRef.current(arriveSound, 0.5);
         }
 
@@ -513,7 +513,7 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
         const isInside = b.x > 0 && b.x < width && b.y > 0 && b.y < height;
 
         if (!isInside) {
-          playSoundRef.current('onmiss.mp3', 0.5);
+          playSoundRef.current('ran-cnaaa.mp3', 0.5);
           return false;
         }
 
@@ -554,7 +554,7 @@ export default function MosquitoGame({ onExit }: MosquitoGameProps) {
         const distToPlayer = Math.hypot(m.x - playerX, m.y - (playerY - 20));
         if (distToPlayer < 48) {
           triggerReaction('bite', 45);
-          playSoundRef.current('onbite.mp3', 0.8);
+          playSoundRef.current('amtb-aag.mp3', 0.8);
           healthRef.current = Math.max(0, healthRef.current - 15);
           setHealth(healthRef.current);
           createSplash(playerX, playerY - 20, '#dc2626');

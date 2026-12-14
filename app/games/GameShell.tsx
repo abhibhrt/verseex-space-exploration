@@ -171,7 +171,7 @@ export default function GameShell({
     (fileName: string, volume = 0.75) => {
       if (isMutedRef.current) return;
       try {
-        const audio = new Audio(`${mediaBase}/${fileName}`);
+        const audio = new Audio(`${mediaBase}/Audios/${fileName}`);
         audio.volume = volume;
         audio.play().catch(() => {});
       } catch (err) {

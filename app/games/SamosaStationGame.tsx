@@ -5,7 +5,7 @@ import { FaExpand } from 'react-icons/fa';
 import GameShell, { Dimensions } from './GameShell';
 
 const MEDIA_BASE =
-  'https://raw.githubusercontent.com/abhibhrt/VerseEx-Media/main/SamosaStall';
+  'https://raw.githubusercontent.com/abhibhrt/VerseEx-Media/main';
 
 const INITIAL_SCORE = 45;
 const MAKE_COST = 5;
@@ -142,7 +142,7 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
       }
 
       stopLoopAudio();
-      const fileName = desiredMode === 'MAKING' ? 'onMaking.mp3' : 'onSelling.mp3';
+      const fileName = desiredMode === 'MAKING' ? 'amtb-baap.mp3' : 'acp-selling.mp3';
       try {
         const audio = new Audio(`${MEDIA_BASE}/${fileName}`);
         audio.loop = true;
@@ -169,13 +169,13 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
     const loadImg = (fileName: string) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.src = `${MEDIA_BASE}/${fileName}`;
+      img.src = `${MEDIA_BASE}/Images/${fileName}`;
       return img;
     };
 
-    imgSellerRef.current = loadImg('seller.png');
-    imgMakerRef.current = loadImg('maker.png');
-    imgLocoRef.current = loadImg('loco.png');
+    imgSellerRef.current = loadImg('acp-angry.png');
+    imgMakerRef.current = loadImg('amtb-pouch.png');
+    imgLocoRef.current = loadImg('md-laugh.png');
 
     return () => {
       stopLoopAudio();
@@ -213,7 +213,7 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
       if (gameOverRef.current) return;
       gameOverRef.current = true;
       stopLoopAudio();
-      playSoundRef.current('over.mp3', 0.85);
+      playSoundRef.current('acp-nikal.mp3', 0.85);
       setGameOverReason(reason);
       setGameOver(true);
     },
@@ -611,7 +611,7 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
             locoLaughTimer: 80,
             windows,
           };
-          playSoundRef.current('onTrainArrive.mp3', 0.75);
+          playSoundRef.current('train-horn.mp3', 0.75);
         }
       } else if (train.phase === 'APPROACHING') {
         const speed =
@@ -964,7 +964,7 @@ export default function SamosaStationGame({ onExit }: SamosaStationGameProps) {
       );
       const silentlyExpired = beforeExpireCount - samosasRef.current.length;
       if (silentlyExpired > 0) {
-        playSoundRef.current('onExpiring.mp3', 0.5);
+        playSoundRef.current('ran-hatt.mp3', 0.5);
         addFloatingText(
           `${silentlyExpired} samosa expired`,
           sellerRef.current.x,

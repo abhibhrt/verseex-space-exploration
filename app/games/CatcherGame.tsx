@@ -5,7 +5,7 @@ import { FaExpand } from 'react-icons/fa';
 import GameShell, { Dimensions } from './GameShell';
 
 const MEDIA_BASE =
-  'https://raw.githubusercontent.com/abhibhrt/VerseEx-Media/main/Chocho-Catcher';
+  'https://raw.githubusercontent.com/abhibhrt/VerseEx-Media/main';
 
 const INITIAL_SCORE = 5;
 
@@ -101,15 +101,15 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
     const loadImg = (fileName: string) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.src = `${MEDIA_BASE}/${fileName}`;
+      img.src = `${MEDIA_BASE}/Images/${fileName}`;
       return img;
     };
 
-    imgCatcherRef.current = loadImg('catcher.png');
-    imgCatcherChocoRef.current = loadImg('catcher1.png');
-    imgCatcherBombRef.current = loadImg('catcher2.png');
-    imgBomberRef.current = loadImg('bomber.png');
-    imgChocoGirlRef.current = loadImg('choco.png');
+    imgCatcherRef.current = loadImg('md-normal.png');
+    imgCatcherChocoRef.current = loadImg('md-smile.png');
+    imgCatcherBombRef.current = loadImg('md-angry.png');
+    imgBomberRef.current = loadImg('mmta-normal.png');
+    imgChocoGirlRef.current = loadImg('loni-normal.png');
   }, []);
 
   // Keyboard Arrow / A-D controls
@@ -146,7 +146,7 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
   const triggerGameOver = useCallback((reason: 'bomb' | 'score') => {
     if (gameOverRef.current) return;
     gameOverRef.current = true;
-    playSoundRef.current('over.mp3', 0.85);
+    playSoundRef.current('md-bhujyam.mp3', 0.85);
     setGameOverReason(reason);
     setGameOver(true);
   }, []);
@@ -566,7 +566,7 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
         if (isChocoThrow) {
           chocoGirlRef.current.throwAnim = 18;
           if (shouldPlayThrowSound) {
-            playSoundRef.current('throwchoco.mp3', 0.7);
+            playSoundRef.current('ran-ga-ma.mp3', 0.7);
           }
           itemsRef.current.push({
             id: Math.random(),
@@ -582,7 +582,7 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
         } else {
           bombGirlRef.current.throwAnim = 18;
           if (shouldPlayThrowSound) {
-            playSoundRef.current('throwbomb.mp3', 0.7);
+            playSoundRef.current('mmta-humba.mp3', 0.7);
           }
           itemsRef.current.push({
             id: Math.random(),
@@ -649,7 +649,7 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
 
         if (caughtX && caughtY && !gameOverRef.current) {
           if (item.type === 'choco') {
-            playSoundRef.current('catchchoco.mp3', 0.8);
+            playSoundRef.current('md-waah.mp3', 0.8);
             scoreRef.current += 10;
             setScore(scoreRef.current);
             catcherReactionRef.current = { type: 'happy', timer: 35 };
@@ -663,7 +663,7 @@ export default function CatcherGame({ onExit }: CatcherGameProps) {
               life: 26,
             });
           } else {
-            playSoundRef.current('catchbomb.mp3', 0.85);
+            playSoundRef.current('md-bkl.mp3', 0.85);
             healthRef.current = Math.max(0, healthRef.current - 25);
             setHealth(healthRef.current);
             screenShakeRef.current = 14;
