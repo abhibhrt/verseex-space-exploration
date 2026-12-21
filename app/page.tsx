@@ -44,35 +44,9 @@ export default function Home() {
     };
   }, [data]);
 
-  // const SHORT_IDS = [
-  //   '95E1iy6m3RI',
-  //   'viRL9A6ofbQ',
-  //   'hqyRrUdli_c',
-  //   'xVzLeCutrEQ',
-  //   'OSbBk9_vMxQ',
-  //   'Xl3nXBUT-Ts',
-  //   'epDmSjaGbNc',
-  //   'Fry4X0IbT7Y',
-  //   'KSNJFfuC1Io',
-  //   '6_xabM3SYS8',
-  //   'DMTPMkdxpHw',
-  //   '-lQ6ZG-sw2U',
-  //   'bYCDkHGmAKg',
-  //   'Pg5TBA9RoM8',
-  //   '-51caHv58kg'
-  // ];
 
   const SHORT_IDS = [
-    "7nNoAaeZQoI", // The Scariest Fact About Space (AstroKobi)
-    "MseiEBDkT1k", // Moon Orbit 3D Animation & NASA
-    "Oo51KBdURMo", // Sound of Space Rocks Crashing into Mars (CBS News)
-    "qRGYAQUOKcE", // Why Spacesuits Are White & Orange (Zack D. Films)
-    "UseiuTXcJNk", // Physics of Water in Zero-G Space (Canadian Space Agency)
-    "v_CplxH66zw", // Fastest Spinning Celestial Body (Neutron Star / Pulsar)
-    "IhznLlkj2VY", // Zooming into Sagittarius A* Supermassive Black Hole
-    "RtMPjWT7Exc", // Largest Known Black Hole vs Solar System Scale
-    "oA274dccp0w", // Gravitational Lensing & Light Bending Around Black Holes
-    "F49Fp1fuGL4", // Cosmic Scale Comparison & Black Hole Simulation
+    "U1RTSNX0K-4", "bxb7nzNY9eI", "df-OSCMF2J4", "jAQa0O2qDkQ", "viQXhT8fSYw", "hWA_1l65UD8", "-HenFu2cvJU", "e_tvZZumiCc", "iDzurqM15mM", "10J_kZwQTHE", "wGLpp_GXfKo", "UcZ7rW3f6b0", "zML3IIgrSAY", "IBrTCyHknOI", "T5vllV1H8ds", "8G6E8ibpLL4", "s0wX4Uy7UN4", "DRLajNiayfU", "Sxam6jBY_x4", "f_74ASkQRZs", "OFAvik0JDTs", "z3djn2np2WM", "lV0lCY6gqg0", "95E1iy6m3RI", "viRL9A6ofbQ", "hqyRrUdli_c", "xVzLeCutrEQ", "OSbBk9_vMxQ", "Xl3nXBUT-Ts", "epDmSjaGbNc", "Fry4X0IbT7Y", "KSNJFfuC1Io", "6_xabM3SYS8", "DMTPMkdxpHw", "-lQ6ZG-sw2U", "bYCDkHGmAKg", "Pg5TBA9RoM8", "-51caHv58kg", "I1ER8P01EMU", "_fPiIr9tbDo", "AHpjO4GHCBs", "lvM7Xz6oQYg", "wUUcLEeYxiE", "MzhD0SBN6TY", "-BBVK46vrUE"
   ]
 
   return (
