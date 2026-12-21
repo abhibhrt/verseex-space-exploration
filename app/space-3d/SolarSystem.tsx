@@ -29,6 +29,14 @@ export interface CelestialData {
   moons?: MoonData[];
 }
 
+function createRandom(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 1664525 + 1013904223) % 4294967296;
+    return state / 4294967296;
+  };
+}
+
 export const celestialBodies: CelestialData[] = [
   {
     name: 'Sun',
@@ -465,10 +473,11 @@ function RealisticPlanet({
 function AsteroidBelt() {
   const beltRef = useRef<THREE.Group>(null);
   const asteroidGeometry = useMemo(() => {
-    const count = 8000;
+    const count = 4000;
     const geometry = new THREE.BufferGeometry();
     const positions = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
+    const random = createRandom(3);
 
     const innerRadius = 14.5;
     const outerRadius = 17.5;
@@ -476,15 +485,15 @@ function AsteroidBelt() {
 
     for (let i = 0; i < count; i++) {
       const i3 = i * 3;
-      const angle = Math.random() * Math.PI * 2;
-      const radius = innerRadius + Math.random() * (outerRadius - innerRadius);
-      const y = (Math.random() - 0.5) * height;
+      const angle = random() * Math.PI * 2;
+      const radius = innerRadius + random() * (outerRadius - innerRadius);
+      const y = (random() - 0.5) * height;
 
       positions[i3] = Math.cos(angle) * radius;
       positions[i3 + 1] = y;
       positions[i3 + 2] = Math.sin(angle) * radius;
 
-      sizes[i] = 0.03 + Math.random() * 0.08;
+      sizes[i] = 0.03 + random() * 0.08;
     }
 
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));

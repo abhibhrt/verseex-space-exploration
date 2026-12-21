@@ -53,14 +53,24 @@ const ShortsCard = memo(({
       onClick={() => isActive && onPlayStateChange(!isPlaying)}
     >
       <div className="relative w-full h-full bg-slate-900">
-        <iframe
-          key={`${videoId}-${isPlaying}`}
-          src={embedUrl}
-          title={videoId}
-          allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
-          className={`w-full h-full pointer-events-none transition-opacity duration-500 ${isPlaying ? 'opacity-100' : 'opacity-60'}`}
-          sandbox="allow-scripts allow-same-origin allow-presentation"
-        />
+        {isPlaying ? (
+          <iframe
+            src={embedUrl}
+            title={`Space short video ${videoId}`}
+            allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
+            className="w-full h-full pointer-events-none"
+            loading="lazy"
+            sandbox="allow-scripts allow-same-origin allow-presentation"
+          />
+        ) : (
+          <img
+            src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
+            alt={`Preview of space video ${videoId}`}
+            className="w-full h-full object-cover opacity-60"
+            loading="lazy"
+            decoding="async"
+          />
+        )}
 
         {/* Elite Overlay Details */}
         {!isPlaying && isActive && (
