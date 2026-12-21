@@ -2,7 +2,12 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FaExpand } from 'react-icons/fa';
-import GameShell, { Dimensions, GameUtils, LoopController } from './GameShell';
+import GameShell, {
+  Dimensions,
+  GameUtils,
+  LoopController,
+  SerialAudioController,
+} from './GameShell';
 
 const PRELOAD_AUDIOS = [
   'md-udta.mp3',
@@ -141,14 +146,9 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
   const [gameOver, setGameOver] = useState(false);
 
   const playSoundRef = useRef<(fileName: string, volume?: number) => void>(() => {});
+  const playSerialSoundRef = useRef<SerialAudioController>(() => {});
   const setLoopSoundRef = useRef<LoopController>(() => {});
   const isMutedRef = useRef(false);
-
-  // Exclusive villain voice tracker (prevents overlap, switches on opposite villain)
-  const villainVoiceRef = useRef<{
-    type: 'SHAKA' | 'RAKA' | null;
-    endsAt: number;
-  }>({ type: null, endsAt: 0 });
 
   const dimsRef = useRef<Dimensions>({ width: 800, height: 500 });
   const flyerRef = useRef({
@@ -184,25 +184,13 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
   const frameCountRef = useRef(0);
   const shakeRef = useRef(0);
 
-  const playVillainVoice = useCallback(
-    (type: 'SHAKA' | 'RAKA', playSound: (fileName: string, volume?: number) => void) => {
-      if (isMutedRef.current || gameOverRef.current || flyerRef.current.falling) {
-        return;
-      }
-      const now = performance.now();
-      const active = villainVoiceRef.current;
-
-      // Same villain still speaking -> don't overlap
-      if (active.type === type && now < active.endsAt) {
-        return;
-      }
-
-      const fileName = type === 'RAKA' ? 'acp-mc.mp3' : 'raga-aalu.mp3';
-      villainVoiceRef.current = { type, endsAt: now + 2200 };
-      playSound(fileName, 0.9);
-    },
-    []
-  );
+  const playVillainVoice = useCallback((type: 'SHAKA' | 'RAKA') => {
+    if (isMutedRef.current || gameOverRef.current || flyerRef.current.falling) {
+      return;
+    }
+    const fileName = type === 'RAKA' ? 'acp-mc.mp3' : 'raga-aalu.mp3';
+    playSerialSoundRef.current(fileName, 0.9);
+  }, []);
 
   const handleMuteChange = useCallback((muted: boolean) => {
     isMutedRef.current = muted;
@@ -264,7 +252,6 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
 
   const resetGame = useCallback(() => {
     setLoopSoundRef.current(null);
-    villainVoiceRef.current = { type: null, endsAt: 0 };
 
     const { width, height } = dimsRef.current;
     const startX = Math.max(110, width * 0.25);
@@ -544,7 +531,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
             y: spawnY,
             vx: speed,
             vy,
-            soundPlayed: false,
+            soundPlayed: true,
             wingPhase: Math.random() * Math.PI * 2,
             trail: [],
             state: 'approach',
@@ -552,7 +539,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
             throwCooldown: 0,
           });
 
-          playVillainVoice(type, utils.playSound);
+          playVillainVoice(type);
 
           spawnTimerRef.current = Math.max(
             52,
@@ -587,7 +574,7 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
             !gameOverRef.current
           ) {
             v.soundPlayed = true;
-            playVillainVoice(v.type, utils.playSound);
+            playVillainVoice(v.type);
             addFloatingText(
               v.type === 'SHAKA' ? 'SHAKA!' : 'RAKA!',
               v.x,
@@ -1668,6 +1655,9 @@ export default function BalloonFlyerGame({ onExit }: BalloonFlyerGameProps) {
       onPointerDownCanvas={handlePointerInput}
       registerSoundPlayer={(fn) => {
         playSoundRef.current = fn;
+      }}
+      registerSerialAudioPlayer={(fn) => {
+        playSerialSoundRef.current = fn;
       }}
       registerLoopPlayer={(fn) => {
         setLoopSoundRef.current = fn;

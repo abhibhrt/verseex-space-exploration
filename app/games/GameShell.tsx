@@ -31,10 +31,12 @@ export type Particle = {
 };
 
 export type LoopController = (fileName: string | null, volume?: number) => void;
+export type SerialAudioController = (fileName: string, volume?: number) => void;
 
 export type GameUtils = {
   images: Record<string, HTMLImageElement>;
-  playSound: (fileName: string, volume?: number) => void;
+  playSound: (fileName: string, volume?: number, onEnded?: () => void) => void;
+  playSerialSound: SerialAudioController;
   setLoopSound: LoopController;
   getLogicalCoords: (
     e: React.PointerEvent<HTMLCanvasElement>,
@@ -97,7 +99,10 @@ type GameShellProps = {
     dims: Dimensions,
     utils: GameUtils
   ) => void;
-  registerSoundPlayer?: (playSound: (fileName: string, volume?: number) => void) => void;
+  registerSoundPlayer?: (
+    playSound: (fileName: string, volume?: number, onEnded?: () => void) => void
+  ) => void;
+  registerSerialAudioPlayer?: (playSerialSound: SerialAudioController) => void;
   registerLoopPlayer?: (setLoopSound: LoopController) => void;
 };
 
@@ -124,6 +129,7 @@ export default function GameShell({
   onPointerMoveCanvas,
   onPointerDownCanvas,
   registerSoundPlayer,
+  registerSerialAudioPlayer,
   registerLoopPlayer,
 }: GameShellProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -149,6 +155,10 @@ export default function GameShell({
     fileName: string | null;
     audio: HTMLAudioElement | null;
   }>({ fileName: null, audio: null });
+
+  // Serial audio queue state (1 clip at a time, loop audio untouched)
+  const serialQueueRef = useRef<{ fileName: string; volume: number }[]>([]);
+  const serialActiveRef = useRef<HTMLAudioElement | null>(null);
 
   // Preload all requested audios into memory
   useEffect(() => {
@@ -186,16 +196,42 @@ export default function GameShell({
     loopAudioRef.current = { fileName: null, audio: null };
   }, []);
 
-  // Stop loop audio automatically when game ends or unmounts
-  useEffect(() => {
-    if (gameOver) stopLoopSound();
-  }, [gameOver, stopLoopSound]);
+  const stopSerialAudio = useCallback(() => {
+    serialQueueRef.current = [];
+    if (serialActiveRef.current) {
+      try {
+        serialActiveRef.current.onended = null;
+        serialActiveRef.current.onerror = null;
+        serialActiveRef.current.pause();
+        serialActiveRef.current.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+      serialActiveRef.current = null;
+    }
+  }, []);
 
-  useEffect(() => () => stopLoopSound(), [stopLoopSound]);
+  // Stop loop & serial audio automatically when game ends or unmounts
+  useEffect(() => {
+    if (gameOver) {
+      stopLoopSound();
+      stopSerialAudio();
+    }
+  }, [gameOver, stopLoopSound, stopSerialAudio]);
+
+  useEffect(() => {
+    return () => {
+      stopLoopSound();
+      stopSerialAudio();
+    };
+  }, [stopLoopSound, stopSerialAudio]);
 
   const playSound = useCallback(
-    (fileName: string, volume = 0.75) => {
-      if (isMutedRef.current) return;
+    (fileName: string, volume = 0.75, onEnded?: () => void) => {
+      if (isMutedRef.current) {
+        onEnded?.();
+        return;
+      }
       try {
         let baseAudio = audioCacheRef.current[fileName];
         if (!baseAudio) {
@@ -206,12 +242,82 @@ export default function GameShell({
         // Clone preloaded node so rapid overlapping SFX never cut each other off
         const instance = baseAudio.cloneNode(true) as HTMLAudioElement;
         instance.volume = volume;
-        instance.play().catch(() => {});
+
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          onEnded?.();
+        };
+
+        instance.addEventListener('ended', done, { once: true });
+        instance.addEventListener('error', done, { once: true });
+
+        instance.play().catch(() => {
+          done();
+        });
       } catch (err) {
         console.error('Audio playback failed:', err);
+        onEnded?.();
       }
     },
     [mediaBase]
+  );
+
+  const drainSerialQueue = useCallback(() => {
+    if (isMutedRef.current || gameOverRef.current || serialActiveRef.current) {
+      return;
+    }
+
+    const next = serialQueueRef.current.shift();
+    if (!next) return;
+
+    try {
+      let baseAudio = audioCacheRef.current[next.fileName];
+      if (!baseAudio) {
+        baseAudio = new Audio(`${mediaBase}/Audios/${next.fileName}`);
+        baseAudio.preload = 'auto';
+        audioCacheRef.current[next.fileName] = baseAudio;
+      }
+
+      const instance = baseAudio.cloneNode(true) as HTMLAudioElement;
+      instance.volume = next.volume;
+      serialActiveRef.current = instance;
+
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (serialActiveRef.current === instance) {
+          serialActiveRef.current = null;
+        }
+        drainSerialQueue();
+      };
+
+      instance.addEventListener('ended', finish, { once: true });
+      instance.addEventListener('error', finish, { once: true });
+
+      instance.play().catch(() => {
+        finish();
+      });
+    } catch {
+      serialActiveRef.current = null;
+      drainSerialQueue();
+    }
+  }, [mediaBase]);
+
+  const playSerialSound: SerialAudioController = useCallback(
+    (fileName, volume = 0.9) => {
+      if (isMutedRef.current || gameOverRef.current) return;
+
+      const queue = serialQueueRef.current;
+      const last = queue[queue.length - 1];
+      if (last?.fileName !== fileName && queue.length < 4) {
+        queue.push({ fileName, volume });
+      }
+      drainSerialQueue();
+    },
+    [drainSerialQueue]
   );
 
   const setLoopSound: LoopController = useCallback(
@@ -255,6 +361,10 @@ export default function GameShell({
   }, [playSound, registerSoundPlayer]);
 
   useEffect(() => {
+    registerSerialAudioPlayer?.(playSerialSound);
+  }, [playSerialSound, registerSerialAudioPlayer]);
+
+  useEffect(() => {
     registerLoopPlayer?.(setLoopSound);
   }, [setLoopSound, registerLoopPlayer]);
 
@@ -262,6 +372,7 @@ export default function GameShell({
   const utilsRef = useRef<GameUtils>({
     images: imageCacheRef.current,
     playSound,
+    playSerialSound,
     setLoopSound,
     getLogicalCoords: (e, dims) => {
       const rect = e.currentTarget.getBoundingClientRect();
@@ -333,6 +444,7 @@ export default function GameShell({
 
   // Keep function references fresh inside utilsRef
   utilsRef.current.playSound = playSound;
+  utilsRef.current.playSerialSound = playSerialSound;
   utilsRef.current.setLoopSound = setLoopSound;
 
   // Pop animation whenever score changes from initialScore
@@ -396,6 +508,7 @@ export default function GameShell({
 
   const handleExitGame = async () => {
     stopLoopSound();
+    stopSerialAudio();
     if (document.fullscreenElement) {
       try {
         await document.exitFullscreen();
@@ -410,9 +523,12 @@ export default function GameShell({
     setIsMuted((prev) => {
       const next = !prev;
       isMutedRef.current = next;
-      if (next && loopAudioRef.current.audio) {
-        loopAudioRef.current.audio.pause();
-      } else if (!next && loopAudioRef.current.audio && !gameOverRef.current) {
+      if (next) {
+        if (loopAudioRef.current.audio) {
+          loopAudioRef.current.audio.pause();
+        }
+        stopSerialAudio();
+      } else if (loopAudioRef.current.audio && !gameOverRef.current) {
         loopAudioRef.current.audio.play().catch(() => {});
       }
       onMuteChange?.(next);

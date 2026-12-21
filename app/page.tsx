@@ -16,21 +16,6 @@ interface MissionData {
 export default function Home() {
   const [data, setData] = useState<MissionData>({});
   const [youtube, setYT] = useState<SpaceTopic>({ topic: 'Calibrating quantum telemetry...', video_link: '' });
-  const [currshow, setCurr] = useState<string>('');
-
-  // useEffect(() => {
-  //   const fetchMissions = async () => {
-  //     try {
-  //       const response = await fetch('https://server-verseex.onrender.com/api/youtube');
-  //       if (!response.ok) throw new Error('Failed to fetch missions');
-  //       const item: MissionData = await response.json();
-  //       setData(item);
-  //     } catch (error) {
-  //       console.error('Error fetching missions:', error);
-  //     }
-  //   };
-  //   fetchMissions();
-  // }, []);
 
   useEffect(() => {
     if (!data.space_topics || data.space_topics.length === 0) return;
@@ -46,7 +31,7 @@ export default function Home() {
 
 
   const SHORT_IDS = [
-    "U1RTSNX0K-4", "bxb7nzNY9eI", "df-OSCMF2J4", "jAQa0O2qDkQ", "viQXhT8fSYw", "hWA_1l65UD8", "-HenFu2cvJU", "e_tvZZumiCc", "iDzurqM15mM", "10J_kZwQTHE", "wGLpp_GXfKo", "UcZ7rW3f6b0", "zML3IIgrSAY", "IBrTCyHknOI", "T5vllV1H8ds", "8G6E8ibpLL4", "s0wX4Uy7UN4", "DRLajNiayfU", "Sxam6jBY_x4", "f_74ASkQRZs", "OFAvik0JDTs", "z3djn2np2WM", "lV0lCY6gqg0", "95E1iy6m3RI", "viRL9A6ofbQ", "hqyRrUdli_c", "xVzLeCutrEQ", "OSbBk9_vMxQ", "Xl3nXBUT-Ts", "epDmSjaGbNc", "Fry4X0IbT7Y", "KSNJFfuC1Io", "6_xabM3SYS8", "DMTPMkdxpHw", "-lQ6ZG-sw2U", "bYCDkHGmAKg", "Pg5TBA9RoM8", "-51caHv58kg", "I1ER8P01EMU", "_fPiIr9tbDo", "AHpjO4GHCBs", "lvM7Xz6oQYg", "wUUcLEeYxiE", "MzhD0SBN6TY", "-BBVK46vrUE"
+    "-HenFu2cvJU", "e_tvZZumiCc", "iDzurqM15mM", "10J_kZwQTHE", "wGLpp_GXfKo", "UcZ7rW3f6b0", "zML3IIgrSAY", "IBrTCyHknOI", "T5vllV1H8ds", "8G6E8ibpLL4", "s0wX4Uy7UN4", "DRLajNiayfU", "Sxam6jBY_x4", "f_74ASkQRZs", "OFAvik0JDTs", "z3djn2np2WM", "lV0lCY6gqg0", "95E1iy6m3RI", "viRL9A6ofbQ", "hqyRrUdli_c", "xVzLeCutrEQ", "OSbBk9_vMxQ", "Xl3nXBUT-Ts", "epDmSjaGbNc", "Fry4X0IbT7Y", "KSNJFfuC1Io", "6_xabM3SYS8", "DMTPMkdxpHw", "-lQ6ZG-sw2U", "bYCDkHGmAKg", "Pg5TBA9RoM8", "-51caHv58kg", "I1ER8P01EMU", "_fPiIr9tbDo", "AHpjO4GHCBs", "lvM7Xz6oQYg", "wUUcLEeYxiE", "MzhD0SBN6TY", "-BBVK46vrUE"
   ]
 
   return (
