@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   FaSearch,
@@ -83,32 +84,21 @@ export default function Navbar() {
             : 'bg-gradient-to-b from-black/80 to-transparent'
         }`}
       >
-        {/* Aesthetic Editorial / Cosmic Wordmark Logo */}
+        {/* Original VerseEx Logo */}
         <Link
           href="/"
           onClick={() => setMenuOpen(false)}
-          className="flex items-center gap-3 group cursor-pointer relative z-50 select-none"
+          className="group cursor-pointer relative z-50 select-none"
+          aria-label="VerseEx home"
         >
-          {/* Minimalist Orbital Mark */}
-          <div className="relative flex items-center justify-center w-9 h-9 rounded-full border border-white/15 bg-white/[0.03] group-hover:border-cyan-400/50 transition-colors duration-300">
-            <span className="w-2 h-2 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(103,232,249,0.8)]" />
-            <span className="absolute inset-1 rounded-full border border-dashed border-white/20 group-hover:rotate-45 transition-transform duration-500" />
-          </div>
-
-          {/* Refined Typographic Brand */}
-          <div className="flex flex-col leading-none">
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-lg sm:text-xl font-semibold tracking-[0.2em] uppercase text-white">
-                Verse
-              </span>
-              <span className="text-lg sm:text-xl font-light tracking-[0.16em] uppercase text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-200 to-violet-300">
-                Ex
-              </span>
-            </div>
-            <span className="mt-1 text-[9px] tracking-[0.34em] uppercase text-zinc-400 group-hover:text-zinc-200 transition-colors duration-300">
-              Cosmos &amp; Beyond
-            </span>
-          </div>
+          <Image
+            src="/logo.png"
+            alt="VerseEx"
+            width={1374}
+            height={1145}
+            priority
+            className="h-12 sm:h-14 w-auto object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+          />
         </Link>
 
         {/* Desktop Navigation */}

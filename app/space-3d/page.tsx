@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Stars } from '@react-three/drei';
-import SolarSystemGroup, { celestialBodies, CelestialData } from './SolarSystem';
+import * as THREE from 'three';
+import SolarSystemGroup, { celestialBodies, CelestialData, FocusState } from './SolarSystem';
 import RealisticSpiralGalaxy from './Galaxy';
 
 const BGM_URL = 'https://raw.githubusercontent.com/abhibhrt/VerseEx-Media/main/3d-space/bgm.mp3';
@@ -12,53 +13,66 @@ export default function SolarSystemApp() {
   const [selectedBody, setSelectedBody] = useState<CelestialData | null>(null);
   const [isGalacticView, setIsGalacticView] = useState<boolean>(false);
   const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [simSpeed, setSimSpeed] = useState<number>(1);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const simSpeedRef = useRef<number>(1);
+  const focusRef = useRef<FocusState>({
+    name: null,
+    position: new THREE.Vector3(),
+  });
 
-  // Initialize looping background audio & handle browser autoplay policies
+  useEffect(() => {
+    simSpeedRef.current = simSpeed;
+  }, [simSpeed]);
+
   useEffect(() => {
     const audio = new Audio(BGM_URL);
     audio.loop = true;
     audio.volume = 0.4;
+    audio.preload = 'auto';
     audioRef.current = audio;
 
-    const startAudio = () => {
-      if (audioRef.current && audioRef.current.paused && !audioRef.current.muted) {
-        audioRef.current.play().catch(() => {
-          // Will retry on first user interaction
+    let disposed = false;
+
+    const tryPlay = () => {
+      if (disposed || !audioRef.current) return;
+      if (audioRef.current.muted) return;
+      if (audioRef.current.paused) {
+        audioRef.current.play().catch((err) => {
+          console.warn('Audio play blocked/failed:', err?.name, err?.message);
         });
       }
     };
 
-    // Attempt immediate playback
-    startAudio();
-
-    // Fallback: start on first user click/touch if browser blocked autoplay
-    window.addEventListener('pointerdown', startAudio, { once: true });
+    audio.addEventListener('canplaythrough', tryPlay, { once: true });
+    tryPlay();
+    window.addEventListener('pointerdown', tryPlay);
+    window.addEventListener('keydown', tryPlay);
 
     return () => {
-      window.removeEventListener('pointerdown', startAudio);
+      disposed = true;
+      window.removeEventListener('pointerdown', tryPlay);
+      window.removeEventListener('keydown', tryPlay);
+      audio.removeEventListener('canplaythrough', tryPlay);
       audio.pause();
       audioRef.current = null;
     };
   }, []);
 
   const toggleMute = () => {
-    if (!audioRef.current) return;
-
-    const nextMuted = !isMuted;
-    audioRef.current.muted = nextMuted;
+    const audio = audioRef.current;
+    if (!audio) return;
+    const nextMuted = !audio.muted;
+    audio.muted = nextMuted;
     setIsMuted(nextMuted);
-
-    // Ensure playback starts if it was previously blocked by autoplay
-    if (!nextMuted && audioRef.current.paused) {
-      audioRef.current.play().catch((err) => console.error('Audio play error:', err));
+    if (!nextMuted && audio.paused) {
+      audio.play().catch((err) => console.warn('Audio resume failed:', err));
     }
   };
 
   useEffect(() => {
     if (!selectedBody) return;
-
     fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${selectedBody.wikiName}`)
       .then((res) => res.json())
       .then((data) => {
@@ -76,51 +90,55 @@ export default function SolarSystemApp() {
 
   return (
     <div className="relative w-full h-screen bg-[#020204] text-white font-sans overflow-hidden select-none">
-      {/* Wikipedia info panel */}
+
+      {/* Wikipedia info panel — cursive text, transparent panel, only paragraph gets 50% bg */}
       {selectedBody && (
-        <div className="absolute top-4 right-4 md:top-6 md:right-6 z-40 w-[calc(100vw-32px)] sm:w-80 max-h-[calc(100vh-120px)] overflow-y-auto bg-black/85 backdrop-blur-2xl border border-white/15 p-4 md:p-5 rounded-2xl shadow-2xl flex flex-col gap-3.5 mt-20">
-          <div className="w-full h-32 md:h-40 rounded-xl overflow-hidden border border-white/10 relative bg-black/50">
-            {selectedBody.image ? (
+        <div className="absolute top-4 right-4 md:top-6 md:right-6 z-40 w-[calc(100vw-32px)] sm:w-80 max-h-[calc(100vh-160px)] overflow-y-auto p-4 md:p-5 rounded-2xl flex flex-col gap-3.5 mt-20"
+          style={{ fontFamily: "'Segoe Script', 'Brush Script MT', 'Lucida Handwriting', cursive" }}
+        >
+          {/* Image — no background container */}
+          {selectedBody.image && (
+            <div className="w-full h-32 md:h-40 rounded-xl overflow-hidden border border-white/20 shadow-2xl">
               <img
                 src={selectedBody.image}
                 alt={selectedBody.name}
                 className="w-full h-full object-cover"
               />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-xs text-white/40">
-                Loading Wikipedia Image...
-              </div>
-            )}
-          </div>
+            </div>
+          )}
 
-          <div className="flex justify-between items-center border-b border-white/10 pb-2">
-            <h2 className="text-lg md:text-xl font-bold text-cyan-400">{selectedBody.name}</h2>
-            <span className="text-[10px] bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded border border-cyan-500/30 uppercase tracking-widest font-semibold">
+          {/* Title — no bg */}
+          <div className="flex justify-between items-center">
+            <h2 className="text-lg md:text-2xl font-bold text-cyan-300 drop-shadow-[0_0_8px_rgba(34,211,238,0.8)]">
+              {selectedBody.name}
+            </h2>
+            <span className="text-[10px] text-cyan-200/90 uppercase tracking-widest">
               Wikipedia
             </span>
           </div>
 
+          {/* Moons — no bg */}
           {selectedBody.moons && selectedBody.moons.length > 0 && (
             <div className="flex flex-wrap gap-1">
-              <span className="text-[10px] text-white/50">Moons:</span>
+              <span className="text-[11px] text-white/70">Moons:</span>
               {selectedBody.moons.map((moon, idx) => (
-                <span
-                  key={idx}
-                  className="text-[10px] bg-white/5 px-1.5 py-0.5 rounded text-white/70"
-                >
-                  {moon.name}
+                <span key={idx} className="text-[11px] text-white/90">
+                  {moon.name}{idx < selectedBody.moons!.length - 1 ? ',' : ''}
                 </span>
               ))}
             </div>
           )}
 
-          <p className="text-xs text-white/80 leading-relaxed">{selectedBody.description}</p>
+          {/* Description — ONLY this gets 50% background */}
+          <p className="text-xs md:text-sm text-white/95 leading-relaxed bg-black/50 rounded-xl p-3 backdrop-blur-sm">
+            {selectedBody.description}
+          </p>
         </div>
       )}
 
-      {/* Controls */}
+      {/* Bottom toolbar with integrated speed control */}
       <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-40 px-3 py-2 rounded-2xl flex items-center gap-2 shadow-2xl overflow-x-auto max-w-[95vw] bg-black/30 backdrop-blur-sm border border-white/5">
-        {/* Mute / Unmute Button */}
+        {/* Mute button */}
         <button
           onClick={toggleMute}
           title={isMuted ? 'Unmute Music' : 'Mute Music'}
@@ -132,31 +150,12 @@ export default function SolarSystemApp() {
           }`}
         >
           {isMuted ? (
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="w-4 h-4"
-            >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
               <path d="M11 5L6 9H2v6h4l5 4V5z" />
-              <line x1="23" y1="9" x2="17" y2="15" />
-              <line x1="17" y1="9" x2="23" y2="15" />
+              <line x1="23" y1="9" x2="17" y2="15" /><line x1="17" y1="9" x2="23" y2="15" />
             </svg>
           ) : (
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="w-4 h-4"
-            >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
               <path d="M11 5L6 9H2v6h4l5 4V5z" />
               <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
               <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
@@ -164,7 +163,6 @@ export default function SolarSystemApp() {
           )}
         </button>
 
-        {/* Clear Button */}
         <button
           onClick={() => setSelectedBody(null)}
           className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
@@ -179,10 +177,7 @@ export default function SolarSystemApp() {
         {celestialBodies.map((body) => (
           <button
             key={body.name}
-            onClick={() => {
-              setIsGalacticView(false);
-              setSelectedBody(body);
-            }}
+            onClick={() => { setIsGalacticView(false); setSelectedBody(body); }}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
               selectedBody?.name === body.name && !isGalacticView
                 ? 'bg-cyan-500 text-black'
@@ -198,11 +193,30 @@ export default function SolarSystemApp() {
 
         <div className="w-[1px] h-5 bg-white/20 mx-1"></div>
 
+        {/* Speed control — moved to bottom toolbar */}
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          <span className="text-[10px] uppercase tracking-widest text-cyan-300 font-bold whitespace-nowrap">
+            Speed
+          </span>
+          <input
+            type="range"
+            min={0.1}
+            max={5}
+            step={0.1}
+            value={simSpeed}
+            onChange={(e) => setSimSpeed(parseFloat(e.target.value))}
+            className="w-24 accent-cyan-400 cursor-pointer"
+          />
+          <span className="text-[10px] font-mono text-white/80 w-8 text-right">
+            {simSpeed.toFixed(1)}×
+          </span>
+        </div>
+
+        <div className="w-[1px] h-5 bg-white/20 mx-1"></div>
+
+        {/* Galactic toggle */}
         <button
-          onClick={() => {
-            setIsGalacticView(!isGalacticView);
-            setSelectedBody(null);
-          }}
+          onClick={() => { setIsGalacticView(!isGalacticView); setSelectedBody(null); }}
           className="relative w-14 h-6 rounded-full transition-colors duration-300 cursor-pointer flex-shrink-0"
           style={{
             backgroundColor: isGalacticView ? '#a855f7' : 'rgba(168, 85, 247, 0.2)',
@@ -211,27 +225,19 @@ export default function SolarSystemApp() {
         >
           <span
             className="absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform duration-300 shadow-md"
-            style={{
-              transform: isGalacticView ? 'translateX(30px)' : 'translateX(0)',
-            }}
+            style={{ transform: isGalacticView ? 'translateX(30px)' : 'translateX(0)' }}
           />
         </button>
       </div>
 
       {/* 3D Canvas */}
       <Canvas
-        camera={{
-          position: [0, isGalacticView ? 60 : 20, isGalacticView ? 90 : 35],
-          fov: 50,
-        }}
+        camera={{ position: [0, 20, 35], fov: 50 }}
         className="w-full h-full"
-        gl={{
-          antialias: true,
-          powerPreference: 'high-performance',
-        }}
+        gl={{ antialias: true, powerPreference: 'high-performance' }}
       >
-        <ambientLight intensity={0.3} />
-        <directionalLight position={[10, 10, 10]} intensity={0.5} />
+        <ambientLight intensity={0.12} />
+        <directionalLight position={[10, 10, 10]} intensity={0.15} />
 
         <RealisticSpiralGalaxy isGalacticView={isGalacticView} />
 
@@ -239,26 +245,20 @@ export default function SolarSystemApp() {
           selectedBody={selectedBody}
           onSelect={setSelectedBody}
           isGalacticView={isGalacticView}
+          simSpeedRef={simSpeedRef}
+          focusRef={focusRef}
         />
 
-        <Stars
-          radius={300}
-          depth={100}
-          count={7000}
-          factor={4}
-          saturation={0}
-          fade
-          speed={0.5}
-        />
+        <Stars radius={300} depth={100} count={7000} factor={4} saturation={0} fade speed={0.5} />
 
         <OrbitControls
+          makeDefault
           enablePan={true}
           enableZoom={true}
           enableRotate={true}
           maxDistance={isGalacticView ? 300 : 80}
-          minDistance={isGalacticView ? 20 : 3}
+          minDistance={isGalacticView ? 20 : 0.5}
           autoRotate={false}
-          autoRotateSpeed={0.3}
         />
       </Canvas>
     </div>

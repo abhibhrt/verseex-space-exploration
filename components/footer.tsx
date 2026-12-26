@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { FaRocket, FaGalacticRepublic, FaShieldAlt, FaSatellite } from 'react-icons/fa';
 import { PiLaptop, PiPlanet, PiShootingStar } from 'react-icons/pi';
 import { GiAstronautHelmet, GiGalaxy } from 'react-icons/gi';
@@ -16,14 +17,14 @@ export default function Footer() {
             <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-12 pb-12 border-b border-zinc-900">
                 {/* Brand Column */}
                 <div className="space-y-4 md:col-span-1">
-                    <Link href="/" className="flex flex-col group cursor-pointer inline-block">
-                        <h2 className="text-2xl font-black tracking-wider text-white flex items-center gap-2">
-                            <PiPlanet className="text-cyan-400 text-2xl" />
-                            Verse <span className="text-cyan-900">Ex</span>
-                        </h2>
-                        <p className="text-[10px] tracking-widest text-cyan-300/70 uppercase font-medium group-hover:text-cyan-300 transition-colors flex items-center gap-1">
-                            Explore the Universe
-                        </p>
+                    <Link href="/" className="group cursor-pointer inline-block" aria-label="VerseEx home">
+                        <Image
+                            src="/logo.png"
+                            alt="VerseEx"
+                            width={1374}
+                            height={1145}
+                            className="h-20 w-auto object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
                     </Link>
                     <p className="text-xs text-zinc-500 leading-relaxed font-light">
                         Your gateway to the cosmos. Discover celestial bodies, track space research, and explore the infinite depths of our universe.

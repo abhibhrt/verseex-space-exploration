@@ -51,12 +51,12 @@ export const metadata: Metadata = {
     telephone: false,
   },
   icons: {
-    icon: '/favicon.ico',
-    shortcut: '/favicon.ico',
-    apple: '/favicon.ico',
+    icon: '/logo.png',
+    shortcut: '/logo.png',
+    apple: '/logo.png',
     other: {
       rel: 'icon',
-      url: '/favicon.ico',
+      url: '/logo.png',
     },
   },
   openGraph: {
@@ -68,11 +68,11 @@ export const metadata: Metadata = {
     description: "Experience the universe like never before. Explore 3D solar systems, test your knowledge with cosmic quizzes, and dive into space research with VerseEx.",
     images: [
       {
-        url: '/favicon.ico',
+        url: '/logo-bg-black.webp',
         width: 256,
         height: 256,
         alt: 'VerseEx Space Learning Platform Logo',
-        type: 'image/x-icon',
+        type: 'image/webp',
       }
     ],
   },
@@ -80,7 +80,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "VerseEx - Explore the Cosmos | Space Learning Platform",
     description: "Experience the universe like never before. Explore 3D solar systems, test your knowledge with cosmic quizzes, and dive into space research with VerseEx.",
-    images: ['/favicon.ico'],
+    images: ['/logo-bg-black.webp'],
     creator: "@verseex",
     site: "@verseex",
   },
@@ -103,7 +103,7 @@ export const metadata: Metadata = {
   alternates: {
     canonical: 'https://verseex.com',
   },
-  assets: ['/favicon.ico'],
+  assets: ['/logo.png', '/logo-bg-black.webp'],
 };
 
 // JSON-LD structured data for better SEO
@@ -113,7 +113,7 @@ const jsonLd = {
   "name": "VerseEx",
   "description": "Interactive space learning platform offering 3D solar system exploration, cosmic quizzes, and AI-powered space research.",
   "url": "https://verseex.com",
-  "logo": "https://verseex.com/favicon.ico",
+  "logo": "https://verseex.com/logo-bg-black.webp",
   "sameAs": [
     "https://twitter.com/verseex",
     "https://github.com/verseex",
@@ -143,9 +143,9 @@ export default function RootLayout({
         
         {/* Link Tags for SEO */}
         <link rel="canonical" href="https://verseex.com" />
-        <link rel="icon" href="/favicon.ico" sizes="any" />
-        <link rel="apple-touch-icon" href="/favicon.ico" />
-        <link rel="shortcut icon" href="/favicon.ico" />
+        <link rel="icon" href="/logo.png" sizes="any" />
+        <link rel="apple-touch-icon" href="/logo.png" />
+        <link rel="shortcut icon" href="/logo.png" />
         
         {/* JSON-LD Structured Data */}
         <script
